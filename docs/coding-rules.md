@@ -3,7 +3,7 @@
 
 ## 目的
 
-このドキュメントは、5人チームでLaravel製CMSアプリを開発する際のコーディングルールをまとめたものです。
+このドキュメントは、PG2名・テスト担当1名の開発体制でLaravel製CMSアプリを開発する際のコーディングルールをまとめたものです。
 
 目的は以下です。
 
@@ -30,7 +30,7 @@
 
 * Laravel 12
 * Laravel Blade
-* PHP 8.2系
+* PHP 8.4.27（統一方針。各環境の適用状況は確認する）
 * PostgreSQL 16.14
 * Vite
 * HTML
@@ -352,7 +352,8 @@ Schema::create('sites', function (Blueprint $table) {
 ## GitHubルール
 
 * main直push禁止
-* 必ずfeatureブランチで作業する
+* プログラムはfeatureまたはfixブランチで作業する
+* Markdown（.md）のみの変更はdevelopで直接作業・pushできる
 * 作業前に develop を最新化する
 
 ```bash
@@ -360,7 +361,7 @@ git checkout develop
 git pull origin develop
 ```
 
-* 完成後にPull Requestを作成する
+* プログラムの変更は完成後にPull Requestを作成する
 * Pull Requestを作成する前に以下を確認する
 
 ```bash
@@ -501,13 +502,13 @@ php artisan route:list
 php artisan migrate:status
 ```
 
-必要に応じて
+通常のマイグレーションは接続先を確認してから実行する。
 
 ```bash
-php artisan migrate:fresh
+php artisan migrate
 ```
 
-を実行する。
+`migrate:fresh` は全テーブルを削除するため、本番DB・共有DBでは禁止する。破棄可能なローカル開発DBに限り、必要性と接続先を確認して使用する。
 
 ---
 

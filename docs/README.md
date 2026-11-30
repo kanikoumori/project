@@ -1,475 +1,53 @@
-# Docs README
+# Saiton 開発ドキュメント
 
-## 目的
+基準日：2026-11-30｜配布版 v1.0｜開発体制：PG①・PG②・テスト担当
 
-このフォルダは、本プロジェクトの設計資料・運用ルール・開発ドキュメントを管理するためのものです。
+このディレクトリは卒業研究CMS Saitonの要件・設計・運用・開発管理資料の入口です。確定要件と実装前レビュー案を区別します。コードの実装状況は [project-status.md](project-status.md)、未承認事項は [decision-register.md](decision-register.md) を確認してください。
 
+## 読む順番
 
-専門学校卒業研究用CMSアプリケーション
+1. [requirements.md](requirements.md)：全員が確認する確定要件・対象外・完成条件。
+2. [handover.md](handover.md)／[wbs-schedule.md](wbs-schedule.md)：担当・工数・日程・初日の手順。
+3. 詳細設計：担当領域の設計書を確認し、共有契約は両PGでレビュー。
+4. [decision-register.md](decision-register.md)：未承認項目を実装前に確認。
+5. [test-plan.md](test-plan.md) と管理台帳：作業実績・不具合・受入結果を記録。
 
-## 概要
+## 資料一覧
 
-本プロジェクトは卒業研究として開発する
-ノーコードCMSアプリケーションです。
+| 分類 | 資料 | 主な管理担当（案） |
+|---|---|---|
+| 要件 | [requirements.md](requirements.md) | 全員承認 |
+| 意思決定 | [decision-register.md](decision-register.md) | 全員承認・テスト担当記録 |
+| DB | [database-design.md](database-design.md) | PG② |
+| JSON | [block-json-design.md](block-json-design.md) | PG①・PG② |
+| API | [api-design.md](api-design.md) | PG②・PG①レビュー |
+| 公開処理 | [publish-design.md](publish-design.md) | PG② |
+| UI | [ui-design.md](ui-design.md) | 両PG |
+| API利用 | [frontend-api-guide.md](frontend-api-guide.md) | 両PG |
+| 引き継ぎ | [handover.md](handover.md) | 全員確認 |
+| 計画 | [wbs-schedule.md](wbs-schedule.md) | 全員確認 |
+| 進捗 | [project-status.md](project-status.md) | テスト担当・共同確認 |
+| 会議記録 | [meeting-log.md](meeting-log.md) | 会議参加者 |
+| 品質 | [test-plan.md](test-plan.md) | テスト担当 |
+| 運用 | [coding-rules.md](coding-rules.md)／[git-rules.md](git-rules.md)／[deployment.md](deployment.md)／[worktree.md](worktree.md) | 既存管理者・共同確認 |
 
-ユーザーはプログラミング知識がなくても
-Webサイトを作成・編集・公開できます。
+## 管理台帳
 
-WordPressを参考にしつつ、
-よりシンプルな分かりやすい操作性を目指します。
+以下のCSVは配置予定。Git運用規約の確認後に登録する。
 
-## 使用技術
+- `management/wbs.csv`（配置予定）：タスク・依存関係・実績・状態。
+- `management/schedule.csv`（配置予定）：日別作業計画。
+- `management/acceptance-tests.csv`（配置予定）：ケース・期待結果・実施結果・証跡。
 
-- Laravel 12
-- PostgreSQL
-- Vite
-- Blade
-- Vanilla JavaScript
-## 使用技術
+## 担当別の必読資料
 
-| 分類 | 技術 |
-|-------|-------|
-| Backend | Laravel 12 |
-| Frontend | Blade |
-| Language | PHP / JavaScript |
-| Database | PostgreSQL 16 |
-| Build Tool | Vite |
-| Version Control | Git / GitHub |
-| Deploy | Render |
-## 開発環境
+- 全員：要件、引き継ぎ、WBS、決定事項、Git・コーディング規約。
+- PG①：JSON、UI、API、API利用ガイド、関連テスト。
+- PG②：DB、API、公開処理、UI、デプロイ、関連テスト。
+- テスト担当：要件、WBS、進捗、テスト計画、管理台帳。
 
-### Windows
+## 更新ルール
 
-・VSCode
-・Git
-・GitHub
-・XAMPP8.2.12
-・Composer
-・Node.js LTS
-・PostgreSQL 16.14
-・pgAdmin
-・Laravel Framework 12.60.2
-・PHP 8.2.12
+機能仕様はrequirementsとdecision-registerを基準にし、変更時は承認を得たうえで、影響する設計・テスト資料を整合させる。APIの正本はapi-design、JSONの正本はblock-json-design。ガイドはそれらを参照し、独自契約を作らない。WBSの日程と工数の変更はwbs-scheduleおよびCSVに反映する。実績はCSVを主に更新し、project-statusは節目と課題の要約に限定する。実装の履歴はリポジトリ直下のCHANGELOG.md、会議内容はmeeting-logに記録する。
 
-### Mac
-
-・Homebrew 5.1.14
-・Git 2.54.0
-・GitHub
-・PHP 8.2.31
-・node 24.16.0
-・npm 11.13.0
-・PostgreSQL 16.14
-・Laravel Framework 12.60.2
-
-## 環境構築
-
-```bash
-git clone URL
-cd project
-
-composer install
-npm install
-
-cp .env.example .env
-
-php artisan key:generate
-php artisan migrate
-
-npm run dev
-php artisan serve
-
-#起動
-Laravel:http://127.0.0.1:8000
-=======
-新規参加者はまずこのファイルを確認し、必要な設計書を参照してください。
----
-
-# ドキュメント一覧
-
-## 起動方法
-
-### Laravel
-
-```bash
-php artisan serve
-```
-
-### Vite
-
- ```bash
-npm run dev
-```
-
-アクセス先
-
- ```txt
-Laravel:http://127.0.0.1:8000
-
----
-```
-
-
-## Git運用
-
-### ブランチ
-
-main
-feature/機能名
-
-例
-
-feature/login
-feature/editor
-feature/template
-
-### 禁止事項
-
-- mainへの直接push禁止
-- .envのpush禁止
-- vendorのpush禁止
-- node_modulesのpush禁止
-
-### 開発手順
-
-1. featureブランチ作成
-2. 実装
-3. commit
-4. push
-5. Pull Request
-6. merge
-
-ディレクトリ構成
-
-project/
-
-├ app/
-├ bootstrap/
-├ config/
-├ database/
-├ public/
-├ resources/
-├ routes/
-├ storage/
-├ tests/
-└ docs/
-
-
-##　　チームの役割
-① プロジェクトリーダー兼統合担当
-
-担当　　宮田　耕量
-
-GitHub管理
-branch管理
-Renderデプロイ
-DB設計
-API統合
-最終調整
-主に触る場所
-
-routes/
-database/
-.env
-Render設定
-
-この人が決めるべき
-
-命名規則
-branchルール
-ディレクトリ構成
-API仕様
-何を作らないかを決める。
-
-② バックエンド担当CMSの心臓部
-
-担当機能　　津久家　光樹
-
-ログイン
-ユーザ管理
-DB保存
-リアルタイム保存
-更新履歴
-公開処理
-主に触る場所
-
-app/
-routes/
-database/
-
-作るテーブル例
-
-users
-projects
-project_versions
-feedbacks
-analytics
-
-
-③ フロントエンドA（UI担当）
-
-見た目担当
-
-担当　杉山　直太郎
-
-ダッシュボード
-サイドバー
-編集画面
-UI設計
-レスポンシブ対応
-主に触る場所
-resources/views/
-resources/css/
-この人が作るもの
-
-例えば：
-
-WordPress風UI
-サイドメニュー
-管理画面
-
-④ フロントエンドB（エディタ担当）:ノーコード機能の中心
-
-この人が一番JavaScriptを書く
-
-担当　小野﨑　鈴音
-
-要素追加
-サイズ変更
-UI移動
-DOM操作
-プレビュー
-主に触る場所
-
-resources/js/editor/
-
-⑤ テスト・テンプレ・発表担当
-
-後半は、「発表できる状態」に持っていく。
-
-担当　田島未幌
-
-テンプレ作成
-バグ検証
-README
-発表資料
-操作説明
-UI改善提案
-主に触る場所
-
-templates/
-docs/
-tests/
-
- 
-
-
-
-```txt id="7"
-```
-
-##要件定義
-
-
-
-
-
-## 実装予定
-
-- [ ] ログイン
-- [ ] ユーザー管理
-- [ ] サイト作成
-- [ ] ページ作成
-- [ ] ブロック追加
-- [ ] ドラッグ移動
-- [ ] 自動保存
-- [ ] プレビュー
-- [ ] 公開機能
-- [ ] アクセス解析
-=======
-要件定義
-=======
-## requirements.md
-
-プロジェクトの要件定義書。
-
-記載内容：
-
-* プロジェクト概要
-* 開発目的
-* 必要機能
-* 非機能要件
-
-
----
-
-## database-design.md
-
-データベース設計書。
-
-記載内容：
-
-* ER図
-* テーブル一覧
-* カラム定義
-* リレーション設計
-
-主な対象：
-
-* バックエンド担当
-* プロジェクトリーダー
-
----
-
-## api-design.md
-
-API設計書。
-
-記載内容：
-
-* API一覧
-* リクエスト例
-* レスポンス例
-* 実装優先度
-* Phase2対応項目
-
-主な対象：
-
-* バックエンド担当
-* フロントエンド担当
-
----
-
-## frontend-api-guide.md
-
-フロントエンド向けAPI利用ガイド。
-
-記載内容：
-
-* API呼び出し方法
-* fetchサンプル
-* 取得データ形式
-
-主な対象：
-
-* フロントエンド担当
-
----
-
-## coding-rules.md
-
-コーディング規約。
-
-記載内容：
-
-* 命名ルール
-* フォルダルール
-* GitHubルール
-* Laravelルール
-* AI利用ルール
-
-全メンバー必読。
-
----
-
-## git-rules.md
-
-GitHub運用ルール。
-
-記載内容：
-
-* ブランチ運用
-* Pull Request運用
-* develop運用
-* コミットルール
-
-全メンバー必読。
-
----
-
-## deployment.md
-
-デプロイ手順書。
-
-記載内容：
-
-* Render設定
-* PostgreSQL設定
-* 本番環境設定
-* デプロイ手順
-
-主な対象：
-
-* プロジェクトリーダー
-* デプロイ担当
-
----
-
-## worktree.md
-
-ディレクトリ構成書。
-
-記載内容：
-
-* フォルダ構成
-* 担当範囲
-* 編集禁止場所
-* 衝突しやすいファイル
-
-新規参加者向け。
-
----
-
-## meeting-log.md
-
-ミーティング記録。
-
-記載内容：
-
-* 決定事項
-* 課題
-* 担当割り当て
-* 次回までの作業
-
----
-
-# ドキュメント更新ルール
-
-以下に該当する場合は関連ドキュメントを更新する。
-
-| 変更内容       | 更新するファイル           |
-| ---------- | ------------------ |
-| DB変更       | database-design.md |
-| API追加・変更   | api-design.md      |
-| Git運用変更    | git-rules.md       |
-| コーディング規約変更 | coding-rules.md    |
-| デプロイ手順変更   | deployment.md      |
-| フォルダ構成変更   | worktree.md        |
-| 要件変更       | requirements.md    |
-
----
-
-# 優先して読む資料
-
-## 全メンバー
-
-1. requirements.md
-2. git-rules.md
-3. coding-rules.md
-
-## バックエンド担当
-
-1. database-design.md
-2. api-design.md
-3. frontend-api-guide.md
-
-## フロントエンド担当
-
-1. api-design.md
-2. frontend-api-guide.md
-3. worktree.md
-
-## プロジェクトリーダー
-
-すべて確認すること。
-
+mainへの直接pushは禁止する。Markdown（.md）のみの変更はdevelopで直接作業・pushできる。プログラムの変更はPR経由で統合する。運用資料の旧環境情報や旧担当割り振りは12/2のレビューで確認し、現行設計に更新する。本番DBで `migrate:fresh` を実行しない。環境構築は [ルートREADME](../README.md) と [引き継ぎ計画](handover.md) を参照するが、バージョンや手順に差異がある場合は実際のlockファイル・接続先・実行環境を確認する。

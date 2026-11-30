@@ -1,214 +1,189 @@
-# CMS Project
+# Saiton
 
-## 概要
+## プロジェクト概要
 
-卒業研究として開発するCMS（コンテンツ管理システム）です。
+Saitonは、卒業研究として開発するノーコードWeb制作CMSです。
 
-ユーザーがノーコードでWebサイトを作成・公開できることを目的としています。
-
----
-
-##  システムの特徴
-
-本システムの主な特徴は以下の通りです。
-
-- ノーコードでWebサイトを作成可能
-- ブロック単位での自由な編集
-- 複数ページ管理機能
-- プレビューによる事前確認
-- 将来的な拡張性（テーマ変更・自動保存など）
-
----
-## 使用技術
-
-* XAMPP
-PHPを実行するための開発環境です。ApacheやPHPなどが含まれており、ローカル環境でWebアプリを動かすことができます。
-
-* Laravel 12
-Webアプリケーションを効率よく開発するためのPHPフレームワークです。ルーティングや認証、データベース操作などを簡単に実装できます。
-
-* PHP 8.2
-サーバー側で処理を行うプログラミング言語です。ログイン処理やデータベースとの連携などを担当します。
-
-* PostgreSQL 16
-データを保存・管理するリレーショナルデータベースです。ユーザー情報やサイト情報、ページ情報などを保存します。
-
-* Laravel Breeze
-ログイン・新規登録などのユーザー認証機能を簡単に導入するためのLaravel公式スターターキットです。
-
-* Blade
-Laravelのテンプレートエンジンです。HTMLとPHPを組み合わせて、画面（View）を作成します。
-
-* Vite
-JavaScriptやCSSを高速にビルド・配信する開発ツールです。開発時の変更を素早くブラウザへ反映できます。
-
-* JavaScript
-Webページに動きを付けるプログラミング言語です。ボタン操作やドラッグ操作、リアルタイムな画面更新などを実現します。
-
-* CSS
-Webページの見た目を整えるためのスタイルシート言語です。色やレイアウト、文字サイズなどを設定します。
-
-* GitHub
-ソースコードを管理・共有するサービスです。複数人での共同開発やバージョン管理に利用します。
-
-* Render
-Webアプリケーションをインターネット上に公開（デプロイ）するためのクラウドサービスです。完成したシステムを利用者が閲覧できるようにします。
-
----
-
-## 開発メンバー
-
-5人によるチーム開発
-
-- プロジェクトリーダー
-- バックエンド
-- フロントエンド（UI）
-- フロントエンド（エディタ）
-- テスト・テンプレート・README・発表
-
----
+利用者がプログラミングの知識を必要とせず、
+ブラウザ上でWebサイトの制作・編集・保存・公開を
+行えることを目的としています。
 
 ## 主な機能
 
-### 実装中
+- ユーザー認証・アカウント管理
+- サイト・複数ページ管理
+- ブロック単位のWebサイト編集
+- コンテナによるレイアウト管理
+- PC・スマートフォン向け表示設定
+- 手動保存・自動保存
+- Undo / Redo
+- プレビュー
+- 画像・リンク管理
+- ヘッダー・フッターの共通要素コピー
+- ページ単位の公開・公開停止
+- フォーム制作・回答管理
 
-* ユーザー認証
-本システムでは、ユーザー認証機能を実装し、
-登録したアカウントでログインすることで、
-各ユーザーが自身のサイトを管理・編集できるようにします。
+上記は完成時の機能範囲です。
+実装済み機能と実装予定機能は
+[開発状況](docs/project-status.md)を参照してください。
 
-* サイト作成
-ユーザーは新しいWebサイトを作成できます。
-サイト名やテーマを設定し、編集画面から自由にデザインや内容を変更できます。
-作成したサイトは保存・プレビュー・公開が可能です。
+## 使用技術
 
-* ページ作成
-ユーザーは作成したサイト内に複数のページを追加できます。
-各ページにはタイトルや内容を設定し、編集・保存・プレビュー・公開を行うことができます。
+| 分類 | 技術 |
+|---|---|
+| バックエンド | PHP 8.4.27（統一方針） |
+| フレームワーク | Laravel 12 |
+| 認証 | Laravel Breeze |
+| データベース | PostgreSQL 16 |
+| テンプレート | Blade |
+| フロントエンド | HTML / CSS / Vanilla JavaScript |
+| ビルド | Node.js / npm / Vite |
+| バージョン管理 | Git / GitHub |
+| デプロイ | Render |
+| 開発環境 | VS Code |
 
-* ブロック管理
-ユーザーはページ内に見出し、文章、画像、動画、ボタンなどのブロックを追加できます。
-各ブロックは編集・削除・並び替え・サイズ変更が可能で、ノーコードでページを作成できます。
+PHP 8.4.27はMacで動作確認済み。
+WindowsおよびRenderの適用状況は別途確認する。
+依存ライブラリのバージョンはlockファイルを正本とする。
 
-* プレビュー
-ユーザーは作成・編集中のサイトを公開前に確認できます。
-実際の表示イメージを確認し、必要に応じて修正した後に公開することができます。
+## 開発体制
 
-### 今後実装予定
+| 担当 | 責任範囲 |
+|---|---|
+| PG① | エディタ・フロントエンド・共通描画 |
+| PG② | DB・API・ダッシュボード・公開・回答管理 |
+| テスト担当 | 品質管理・受入テスト・進捗管理 |
 
-* 自動保存
-ユーザーが編集した内容は一定時間ごと、または変更時に自動で保存されます。
-保存ボタンを押し忘れた場合でも、編集内容を保持し、途中から作業を再開できます。
-
-* テーマ変更
-ユーザーはサイトのテーマを変更し、
-デザインやレイアウトを簡単に切り替えることができます。
-テーマを変更しても、作成したページやコンテンツは保持されます。
-
-* 公開機能
-ユーザーは作成したサイトを公開できます。
-公開前にはプレビューで内容を確認でき、公開後は利用者がWebブラウザから閲覧できるようになります。
-また、必要に応じて非公開へ戻すことも可能です。
-
-* アクセス解析
-ユーザーは管理画面からサイトのアクセス状況を確認できます。
-閲覧数や人気ページなどを分析し、サイト運営の参考にすることができます。
-
-* フィードバック
-利用者はサイトに対する感想や改善点などのフィードバックを送信できます。
-送信された内容は管理者が確認し、サイトの改善に活用できます。
----
+詳細は[引き継ぎ計画](docs/handover.md)を参照。
 
 ## ディレクトリ構成
 
-app/         アプリケーション本体
-resources/   View
-routes/      ルーティング
-public/      公開ファイル
-tests/       テスト
-docs/        ドキュメント
+```text
+project/
+├── app/          アプリケーション本体
+├── bootstrap/    Laravel起動・設定
+├── config/       アプリケーション設定
+├── database/     DB・マイグレーション
+├── docs/         設計・開発管理資料
+├── public/       公開ファイル
+├── resources/    Blade・JavaScript・CSS
+├── routes/       ルーティング
+├── storage/      アプリケーションデータ
+└── tests/        テスト
+```
 
 ## 環境構築
 
-### Clone
+### 1. リポジトリ取得
+
+新規環境のみ実行する。
 
 ```bash
-git clone リポジトリURL
+git clone https://github.com/kanikoumori/project.git
 cd project
+git switch develop
+git pull --ff-only origin develop
 ```
 
-### Composer
+### 2. 開発環境の確認
+
+```bash
+php -v
+composer --version
+node -v
+npm -v
+```
+
+### 3. 依存ライブラリのインストール
 
 ```bash
 composer install
+npm ci
 ```
 
-### Node
+### 4. 環境変数の設定
 
-```bash
-npm install
-```
-
-### Environment
+.envが存在しない新規環境のみ実行する。
 
 ```bash
 cp .env.example .env
 php artisan key:generate
 ```
 
-### Database
+PostgreSQLの接続情報を.envに設定する。
+既存環境の.envやAPP_KEYを上書きしない。
+
+### 5. データベース
+
+接続先が開発用DBであることを確認してから実行する。
 
 ```bash
+php artisan migrate:status
 php artisan migrate
 ```
 
-### 起動
+### 6. アプリケーションの起動
+
+ターミナル1：
 
 ```bash
 php artisan serve
+```
+
+ターミナル2：
+
+```bash
 npm run dev
 ```
 
----
+ブラウザから http://127.0.0.1:8000 にアクセスする。
+
+### 7. 動作確認
+
+テスト用DBが本番DBから分離されていることを確認する。
+
+```bash
+composer check-platform-reqs
+php artisan test
+npm run build
+```
 
 ## 開発ルール
 
-詳細は以下を参照。
+- mainへの直接pushは禁止。
+- Markdownのみの変更はdevelopで直接作業・push可能。
+- プログラムの変更はfeature/fixブランチで作業する。
+- Pull Requestを通じてdevelopへ統合する。
+- .env、vendor、node_modulesはコミットしない。
+- 本番DBでmigrate:freshを実行しない。
 
-```text
-docs/git-rules.md
-docs/coding-rules.md
-docs/api-design.md
-docs/database-design.md
-docs/deployment.md
-```
+詳細は[Git運用規約](docs/git-rules.md)を参照。
 
----
+## 開発ドキュメント
 
-## ブランチ運用
+資料の入口は[開発ドキュメント一覧](docs/README.md)。
 
-```text
-main
-└ develop
-    └ feature/*
-```
-
----
+| 資料 | 内容 |
+|---|---|
+| [requirements](docs/requirements.md) | 機能要件・完成条件 |
+| [handover](docs/handover.md) | 開発体制・引き継ぎ |
+| [wbs-schedule](docs/wbs-schedule.md) | 工数・開発日程 |
+| [database-design](docs/database-design.md) | DB設計 |
+| [block-json-design](docs/block-json-design.md) | ブロックJSON設計 |
+| [api-design](docs/api-design.md) | API設計 |
+| [publish-design](docs/publish-design.md) | 公開処理設計 |
+| [ui-design](docs/ui-design.md) | UI設計 |
+| [decision-register](docs/decision-register.md) | 決定事項・未承認事項 |
+| [test-plan](docs/test-plan.md) | テスト計画 |
+| [project-status](docs/project-status.md) | 開発状況 |
 
 ## デプロイ
 
-Renderを利用する。
-本システムは最終的にRenderへデプロイし、
-Web上から利用できるようにする予定です。
-詳細：
+Renderを使用する。
+mainへのPull Requestのマージを経てリリースする。
 
-```text
-docs/deployment.md
-```
-## 現在の開発状況
+詳細は[デプロイ手順](docs/deployment.md)を参照。
 
-- Laravel初期構築完了
-- PostgreSQL接続完了
-- GitHub共有完了
-- .env設定完了
-- 実装準備中
+## 変更履歴
+
+[CHANGELOG.md](CHANGELOG.md)

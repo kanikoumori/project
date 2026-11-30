@@ -36,9 +36,9 @@ git switch -c ブランチ名
 # 基本ルール
 
 * mainへの直接push禁止
-* developへの直接push禁止
-* 必ずfeatureブランチを作成して作業する
-* Pull Request経由でdevelopへ統合する
+* developへの直接pushは原則禁止。ただし、Markdown（.md）ファイルのみの変更は許可する
+* プログラムの変更はfeatureまたはfixブランチで作業する
+* プログラムの変更はPull Request経由でdevelopへ統合する
 * 他人の担当機能を無断で変更しない
 * .envは絶対にpushしない
 * vendor/はpushしない

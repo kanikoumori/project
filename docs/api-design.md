@@ -1,923 +1,139 @@
-# API Design
+# API Design v2.1
 
-## 目的
+2026-11-30｜実装前レビュー案
 
-本ファイルでは、本プロジェクトで使用するAPI仕様を管理する。
+## 1. 共通契約
 
-主に以下を定義する。
+routes/web.php、Laravel Breezeセッション認証・CSRF・Policyを維持。Sanctum/JWT不要。JSONは `Accept: application/json` と本文がある場合 `Content-Type: application/json`、変更系は `X-CSRF-TOKEN`。画像はmultipart/form-data（Content-Typeのboundaryはブラウザ任せ）。credentials=same-origin。日時はISO 8601 UTC。既存CRUDの正常レスポンスは直接object/array、操作APIはsuccess付き、B-01のみ新形式に同時切替。HTML/バイナリは例外。
 
-* ルーティング
-* リクエスト内容
-* レスポンス内容
-* 認証の有無
-* 使用するテーブル
-* 実装優先度
+所有者認可は全管理APIで必須。ルートID・本文ID双方の所属を検証。未認証401（CSRFが先なら419となる場合あり）、認可403、存在しない404。一般公開は有効な公開レコード・画像参照・フォームを検証し、存在しない/停止中を区別せず404。リクエストのuser_id、site_id、公開状態を信用しない。
 
----
-
-# 基本方針
-
-本プロジェクトはLaravel Breezeによるログイン機能を使用する。
-
-そのため、作成・保存・編集系のAPIは原則としてログイン済みユーザーのみ利用可能とする。
-
----
-
-# API一覧
-
-## 認証関連
-
-Laravel Breezeで自動生成されたルートを使用する。
-
-| method | path      | 内容         | 備考       |
-| ------ | --------- | ---------- | -------- |
-| GET    | /login    | ログイン画面表示   | Breeze標準 |
-| POST   | /login    | ログイン処理     | Breeze標準 |
-| POST   | /logout   | ログアウト処理    | Breeze標準 |
-| GET    | /register | 新規登録画面表示   | Breeze標準 |
-| POST   | /register | 新規登録処理     | Breeze標準 |
-| GET    | /profile  | プロフィール編集画面 | Breeze標準 |
-
----
-# 認可（Authorization）
-
-Laravel Policyを使用する。
-
-- SitePolicy
-- PagePolicy
-- BlockPolicy
-
-ユーザーは自分が所有するデータのみ操作可能とする。
-
-違反時は403を返却する。
----
-
-# Dashboard Routes
-
-## GET /dashboard
-
-ダッシュボードトップ
-
-## GET /dashboard/sites
-
-サイト一覧画面
-
-## GET /dashboard/settings
-
-設定画面
-
-## GET /dashboard/analytics
-
-アクセス解析画面
----
-
-
-# サイト関連API
-
-## サイト作成
-
-### POST /sites
-
-新しいサイトを作成する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | sites |
-| 優先度    | 高     |
-
-### Request
-
+正常200（取得/更新/操作）、201（新規作成）。JSONエラーの共通形：
 ```json
-{
-  "title": "My Site",
-  "description": "サイト説明"
-}
+{"success":false,"code":"VALIDATION_ERROR","message":"入力内容を確認してください。","errors":{"slug":["このURLは既に使用されています。"]}}
 ```
+例外処理の対象はJSON API。HTML画面のエラーは適切な画面またはログインへ遷移。HTTP 413等はプロキシが返す非JSONの場合もあり、JSは安全なフォールバックを用意する。
 
-### Response
+## 2. エンドポイント一覧
 
+全て同一オリジン。認可の「所有者」は対象サイト所有者（作成のみログインユーザー）。PG②がサーバー、PG①がエディタ接続、PG②が管理/公開画面接続を担当。
+
+| ID | Method / URL | 認可 | リクエスト（主項目） | 正常レスポンス |
+|---|---|---|---|---|
+| S-01 | GET /sites/{site} | 所有者 | なし | 200 サイト詳細、page_count,published_page_count,publication_status |
+| S-02 | POST /sites | ログイン | title,description?,slug | 201 site object |
+| S-03 | PUT /sites/{site} | 所有者 | title?,description?,slug? | 200 site object |
+| S-04 | DELETE /sites/{site} | 所有者 | なし | 200 success,message |
+| P-01 | GET /sites/{site}/pages | 所有者 | なし | 200 page object[] |
+| P-02 | POST /sites/{site}/pages | 所有者 | title,slug | 201 page object |
+| P-03 | GET /pages/{page} | 所有者 | なし | 200 page object |
+| P-04 | PUT /pages/{page} | 所有者 | revision,title?,slug?,sort_order? | 200 page object |
+| P-05 | DELETE /pages/{page} | 所有者 | revision | 200 success,deleted_page_id,home_page_id |
+| B-01 | GET /pages/{page}/blocks | 所有者 | なし | 200 schema_version,page_id,revision,blocks |
+| B-02 | POST /pages/{page}/blocks/bulk | 所有者 | schema_version,revision,blocks | 200 success,revision,blockIds |
+| B-03 | POST /sites/{site}/blocks/copy | 所有者 | source_page_id,source_revision,roles,targets,overwrite | 200 success,copied_roles,pages |
+| I-01 | POST /sites/{site}/images | 所有者 | file multipart | 201 image metadata,url |
+| I-02 | GET /images/{image} | 所有者 | なし | 200 バイナリ |
+| I-03 | GET /s/{site}/assets/{image} | 一般 | なし | 200 公開参照画像バイナリ |
+| PUB-01 | GET /sites/{site}/publications | 所有者 | なし | 200 site_id,counts,root_url,root_available,pages |
+| PUB-02 | POST /pages/{page}/publish | 所有者 | revision,allow_broken_links | 200 success,publication result,warnings |
+| PUB-03 | POST /sites/{site}/publish | 所有者 | pages:[{page_id,revision}],allow_broken_links | 200 success,published_count,pages,warnings |
+| PUB-04 | POST /pages/{page}/unpublish | 所有者 | なし | 200 success,page_id,status,unpublished_at |
+| PUB-05 | GET /s/{site}/{pageSlug?} | 一般 | なし | 200 HTML |
+| F-01 | POST /s/{site}/{pageSlug}/forms/{formKey} | 一般＋CSRF | publication_key,answers | 201 success,message |
+| F-02 | GET /sites/{site}/form-submissions | 所有者 | page?,per_page?,page_id?,form_key? | 200 data,current_page,per_page,total,last_page |
+| F-03 | GET /form-submissions/{submission} | 所有者 | なし | 200 回答詳細 |
+| F-04 | DELETE /form-submissions/{submission} | 所有者 | なし | 200 success,deleted_id |
+| F-05 | POST /sites/{site}/form-submissions/bulk-delete | 所有者 | submission_ids[] | 200 success,deleted_count |
+
+## 3. サイト・ページ契約
+
+S-02例 `{"title":"企業サイト","description":null,"slug":"company"}` → 201 `{"id":123,"title":"企業サイト","description":null,"slug":"company","status":"draft"}`。title/slug最大255文字、slugはユーザー内一意。S-03は許可項目だけ更新し、S-04は有効な公開ページがあれば409（published_page_idsを返す）。S-01のpublication_statusはunpublished/partially_published/published（0ページはunpublished）。サイトslug変更は公開URLに影響しない。
+
+P-01/P-03 object例（P-02/P-04も最低限この基本フィールドを返し、公開情報の更新は一覧を再取得）：
 ```json
-{
-  "id": 1,
-  "title": "My Site",
-  "description": "サイト説明",
-  "status": "draft"
-}
+{"id":101,"site_id":123,"title":"トップページ","slug":"home","sort_order":0,"is_home":true,"revision":8,"publication":{"status":"published","published_slug":"home","public_url":"/s/123/home","source_revision":5,"has_unpublished_changes":true}}
 ```
+publication.status=never_published/published/unpublished。非公開時public_url=null、公開履歴があればsource_revision等保持。P-02 `{"title":"お問い合わせ","slug":"contact"}`、revision=0、sort_order=最大+1、最初のページだけis_home=true。P-04 `{"revision":8,"title":"企業概要","slug":"company"}` → revision=9。sort_orderの変更はトップを変更しない。P-05 `{"revision":8}` → `{"success":true,"deleted_page_id":101,"home_page_id":102}`（残存なしnull）。公開中削除409、停止後に削除。トップ昇格時は対象revision+1。slugは同一サイト内一意、許可文字の詳細はレビュー（英数字・ハイフン等の安全なslugを推奨）。is_home/status/site_idの直接更新は禁止。
 
----
+## 4. ブロック契約
 
-## サイト一覧取得
-
-### GET /sites
-
-ログイン中のユーザーが作成したサイト一覧を取得する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | sites |
-| 優先度    | 高     |
-
-### Response
-
+B-01：revisionとblocksを同一時点で取得。レスポンス例：
 ```json
-[
-  {
-    "id": 1,
-    "title": "My Site",
-    "status": "draft",
-    "updated_at": "2026-06-04 12:00:00"
-  }
-]
+{"schema_version":1,"page_id":101,"revision":5,"blocks":[{"id":201,"parent_id":null,"type":"container","sort_order":0,"data":{},"settings":{"schemaVersion":1,"role":"normal","desktop":{"direction":"row"},"mobile":{"direction":"column"}}}]}
 ```
-
----
-
-## サイト詳細取得
-
-### GET /sites/{id}
-
-指定したサイト情報を取得する。
-
-| 項目 | 内容 |
-|------|------|
-| 認証 | 必要 |
-| 使用テーブル | sites, pages |
-| 優先度 | 中 |
-
-### Response
-
+B-02：ページの全ブロックを置換する論理操作（既存IDを保持）。空配列は全削除。受信例：
 ```json
-{
-  "id": 1,
-  "title": "My Site",
-  "description": "サイト説明",
-  "status": "draft",
-  "pages": [
-    {
-      "id": 1,
-      "title": "トップページ",
-      "slug": "home"
-    }
-  ]
-}
+{"schema_version":1,"revision":5,"blocks":[{"id":201,"clientKey":"a","parentClientKey":null,"sortOrder":0,"type":"container","data":{},"settings":{"schemaVersion":1,"role":"normal","desktop":{"direction":"row"},"mobile":{}}},{"clientKey":"b","parentClientKey":"a","sortOrder":0,"type":"heading","data":{"content":"Saiton","tag":"h2"},"settings":{"schemaVersion":1,"desktop":{"fontSize":28},"mobile":{"fontSize":20}}}]}
 ```
+成功：`{"success":true,"revision":6,"blockIds":[201,202]}`。ID配列順は入力と一致。clientKeyは一意、parentClientKeyはリクエスト内で解決、idも重複禁止。全200個以内、5コンテナ階層以内、同ページ、循環・不正親・role/順序・参照不整合・JSON型・各種上限を検証。画像・フォーム・リンク・スタイルの検証はblock-json-design参照。保存経路の一本化案：旧POST/DELETE /blocks、PUT /blocks/{block}、reorder、clear、旧DB履歴autosave等の呼出を確認・移行して廃止/停止。残す変更系にはrevision・全検証を適用。
 
+409例：`{"success":false,"code":"REVISION_CONFLICT","message":"別の操作でページが更新されています。","current_revision":6}`。一括処理では対象page_idも返す。JSは自動保存を停止し未保存内容を維持。revisionだけ最新にして上書き再送しない。手動・自動保存共通、編集後約3秒デバウンス。保存中の追加変更は次の保存に回し、公開・切替・プレビューは最新保存完了を待つ。
 
-## サイト更新
-
-### PUT /sites/{id}
-
-サイト情報を更新する。
-
-| 項目 | 内容 |
-|------|------|
-| 認証 | 必要 |
-| 使用テーブル | sites |
-| 優先度 | 低 |
-
-### Request
-
+B-03 リクエスト：
 ```json
-{
-  "title": "更新後のサイト名",
-  "description": "更新後の説明"
-}
+{"source_page_id":101,"source_revision":8,"roles":["header","footer"],"targets":[{"page_id":102,"revision":4},{"page_id":103,"revision":2}],"overwrite":true}
 ```
+成功：`{"success":true,"copied_roles":["header","footer"],"pages":[{"page_id":102,"revision":5},{"page_id":103,"revision":3}]}`。同一サイト・重複なし・元以外、元role存在、対象revision一致、上限・構造検証。overwrite=falseかつ置換対象あり409 COPY_CONFIRMATION_REQUIRED。コピー後の公開内容は変えない。全件トランザクション。
 
-### Response
+## 5. 画像契約
 
+I-01 multipart `file` のみ。5MiB以下、JPEG/PNG/GIF/WebP、実形式とサイズを検証。201 `{"id":501,"site_id":123,"filename":"sample.jpg","mime_type":"image/jpeg","file_size":245760,"url":"/images/501"}`。画像のアップロードはrevisionを変更しない、ブロック保存で更新。I-02/I-03は正しいContent-Type、nosniff、no-store。I-03は対象サイト所属かつ有効な公開snapshotから参照されることが条件（別ページが参照中なら取得可能）。JSONには画像本体を含めない。削除APIなし。
+
+## 6. 公開契約
+
+PUB-01例：
 ```json
-{
-  "message": "Site updated successfully",
-  "id": 1
-}
+{"site_id":123,"page_count":3,"published_page_count":1,"root_url":"/s/123","root_available":true,"pages":[{"page_id":101,"title":"トップページ","is_home":true,"revision":8,"status":"published","source_revision":5,"has_unpublished_changes":true,"public_url":"/s/123/home","published_at":"2026-12-02T01:00:00Z","unpublished_at":null}]}
 ```
+実際は全ページを返す。個別公開PUB-02 `{"revision":8,"allow_broken_links":false}` → `{"success":true,"page_id":101,"status":"published","source_revision":8,"public_url":"/s/123/home","root_url":"/s/123","published_at":"2026-12-02T01:30:00Z","warnings":[]}`。
 
----
-
-## サイト削除
-
-### DELETE /sites/{id}
-
-指定したサイトを削除する。
-
-| 項目 | 内容 |
-|------|------|
-| 認証 | 必要 |
-| 使用テーブル | sites |
-| 優先度 | 低 |
-
-### Response
-
+PUB-03例：
 ```json
-{
-  "message": "Site deleted successfully"
-}
+{"pages":[{"page_id":101,"revision":8},{"page_id":102,"revision":5}],"allow_broken_links":false}
 ```
+→ `{"success":true,"published_count":2,"pages":[{"page_id":101,"status":"published","source_revision":8,"public_url":"/s/123/home"},{"page_id":102,"status":"published","source_revision":5,"public_url":"/s/123/about"}],"warnings":[]}`。全対象の存在・同一サイト・重複なし・revisionと最終slug集合を検証、全件ロールバック。
 
----
+未公開/削除済リンク警告：409 `PUBLISH_CONFIRMATION_REQUIRED`、warnings配列（code=UNPUBLISHED_INTERNAL_LINK等、block_id,target_page_id,target_page_title）。確認後同じrevisionでallow_broken_links=trueを送信。確認後も全検証を再実施。一括対象に含まれるリンク先は公開後の状態で判断。不正画像・フォーム・公開slug競合は確認で回避不可。
 
-# ページ関連API
+PUB-04：本文なし、200 `{"success":true,"page_id":101,"status":"unpublished","unpublished_at":"2026-12-02T02:00:00Z"}`。初回未公開ならnever_published/nullを返す案。停止済みは既存停止日時維持。PUB-05：公開時slugのみ参照、rootは現在の最古ページが公開中の場合のみ表示。編集slugへの変更は再公開まで反映されない。公開用JSONはHTMLに安全に埋め込み、編集APIを呼ばない。URLはAPIでは相対パス、UIのコピーは実際のオリジンを付けた絶対URL。
 
-## ページ作成
+## 7. フォーム契約
 
-### POST /sites/{site}/pages
-
-新しいページを作成する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | pages |
-| 優先度    | 高     |
-
-### Request
-
+F-01：公開時のslugを使う（rootからの送信も同じ）。CSRF有効、公開世代キーを照合し公開済み定義のみで検証。例：
 ```json
-{
-  "title": "トップページ",
-  "slug": "home"
-}
+{"publication_key":"374d5821-2795-4720-bcff-b074bbdce89e","answers":{"field-name":"テスト利用者","field-email":"test@example.com","field-category":"option-01","field-interests":["option-02"],"field-count":0}}
 ```
+実際のキーはフォームに存在する安定ID。未知項目・未知選択肢・型不正・必須欠落は422。古い公開世代409 FORM_VERSION_CONFLICT、停止中や不明フォーム404。201 `{"success":true,"message":"送信しました。"}`。公開停止/再公開との競合は同じロック規則。入力の再試行・二重押下対策、レート制限は1IP/サイト毎分10回を暫定案。冪等キー未確定。回答をログや公開JSONに含めない。
 
-### Response
-
+F-02：page=1、per_page=20（最大100案）、page_id/form_keyで絞込。submitted_at,id降順。本文を含めない。
 ```json
-{
-  "id": 1,
-  "site_id": 1,
-  "title": "トップページ",
-  "slug": "home"
-}
+{"data":[{"id":801,"site_id":123,"page_id":103,"page_title":"お問い合わせ","form_key":"9d263732-7815-4bc7-963f-4ecab7381210","form_name":"お問い合わせ","submitted_at":"2026-12-02T03:00:00Z"}],"current_page":1,"per_page":20,"total":1,"last_page":1}
 ```
-## ページ一覧取得
-
-### GET /sites/{site}/pages
-
-指定したサイトに含まれるページ一覧を取得する。
-
-| 項目 | 内容 |
-|---|---|
-| 認証 | 必要 |
-| 使用テーブル | pages |
-| 優先度 | 高 |
-
-### Response
-
-```json
-[
-  {
-    "id": 1,
-    "site_id": 1,
-    "title": "トップページ",
-    "slug": "home",
-    "sort_order": 1,
-    "is_home": true,
-    "status": "draft"
-  }
-]
-```
----
-
-## ページ更新・保存
-
-### PUT /pages/{id}
-
-作成中のページ内容を保存・更新する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | pages |
-| 優先度    | 高     |
-
-### Request
-
-```json
-{
-  "title": "トップページ",
-  "slug": "home"
-}
-```
-
-### Response
-
-```json
-{
-  "message": "Page updated successfully",
-  "id": 1,
-  "title": "トップページ",
-  "updated_at": "2026-06-04 12:00:00"
-}
-```
-
----
-
-## ページ取得
-
-### GET /pages/{id}
-
-指定したページの内容を取得する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | pages |
-| 優先度    | 高     |
-
-### Response
-
-```json
-{
-  "id": 1,
-  "site_id": 1,
-  "title": "トップページ",
-  "slug": "home",
-  "updated_at": "2026-06-04 12:00:00"
-}
-```
-
----
-
-## ページ削除
-
-### DELETE /pages/{id}
-
-指定したページを削除する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | pages |
-| 優先度    | 中     |
-
-### Response
-
-```json
-{
-  "message": "Page deleted successfully"
-}
-```
-
----
-
-# プレビュー関連API
-
-## 作成中ページのプレビュー
-
-### GET /pages/{id}?mode=preview
-
-作成中のページをプレビュー表示する。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | pages |
-| 優先度    | 高     |
-
-### Response
-
-HTMLページを返す。
-
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <title>トップページ</title>
-</head>
-<body>
-  <h1>Hello</h1>
-</body>
-</html>
-```
-
----
-
-# ブロック関連API
-## 対応ブロックタイプ
-
-blocks.type は以下をサポートする。
-
-```text
-text
-heading
-image
-video
-button
-divider
-list
-form
-```
-
-※ video / divider は今後実装予定
-
-
-## ブロック一覧取得
-
-### GET /pages/{page}/blocks
-
-指定したページに含まれるブロック一覧を取得する。
-
-| 項目 | 内容 |
-|---|---|
-| 認証 | 必要 |
-| 使用テーブル | blocks |
-| 優先度 | 高 |
-
-### 
-各ブロックの data 構造は「ブロック作成」の Request 例を参照
-```json
-text
-{
-  "type": "text",
-  "data": {
-    "content": "テキストを入力",
-    "color": "#000000",
-    "fontSize": 16,
-    "fontWeight": 400,
-    "align": "left",
-    "italic": false,
-    "underline": false,
-    "strike": false
-  },
-  "sort_order": 1
-}
-heading
-{
-  "type": "heading",
-  "data": {
-    "text": "見出しを入力",
-    "tag": "h1",
-    "color": "#000000",
-    "align": "left",
-    "italic": false,
-    "underline": false,
-    "strike": false
-  }
-}
-list
-{
-  "type": "list",
-  "data": {
-    "items": [
-      "リスト項目",
-      "リスト項目",
-      "リスト項目"
-    ],
-    "listStyle": "disc"
-  }
-}
-button
-{
-  "type": "button",
-  "data": {
-    "text": "ボタン",
-    "backgroundColor": "#5B9DFF",
-    "textColor": "#ffffff",
-    "borderRadius": 12
-  }
-}
-image
-{
-  "type": "image",
-  "data": {
-    "src": "/images/sample.jpg",
-    "alt": "",
-    "width": 100
-  }
-}
-form
-{
-  "type": "form",
-  "data": {
-    "placeholder": "入力してください"
-  }
-}
-
-```
-
----
-
-## ブロック作成
-
-### POST /blocks
-
-ページ内にテキスト・画像・動画などのブロックを追加する。
-
-| 項目     | 内容     |
-| ------ | ------ |
-| 認証     | 必要     |
-| 使用テーブル | blocks |
-| 優先度    | 中      |
-
-### Request
-
-```json
-{ 
-  "page_id": 1, 
-  "type": "text", 
-  "data": { 
-    "content": "こんにちは" 
-  }, 
-  "sort_order": 1 
-}
-```
-
-### Response
-
-```json
-{
-  "id": 1, 
-  "page_id": 1, 
-  "type": "text", 
-  "data": { 
-    "content": "こんにちは" 
-  }, 
-  "sort_order": 1, 
-  "created_at": "2026-06-08T10:00:00Z", "updated_at": "2026-06-08T10:00:00Z"
-}
-```
-
----
-
-## ブロック並び替え（一括更新）
-
-### PUT/pages/{page}/blocks/reorder
-
-ページ内の全ブロックの並び順を一括で更新する。ドラッグ＆ドロップ完了時にフロントから送信される。
-
-| 項目     | 内容     |
-| ------ | ------ |
-| 認証     | 必要     |
-| 使用テーブル | blocks |
-| 優先度    | 高      |
-
-### Request
-
-orders 配列の中に、そのページに存在するすべてのブロックの「ID」と「新しい並び順（1から始まる連番）」を格納して送信する。
-
-```json
-{
-  "blocks": [
-    {
-      "id": 3,
-      "sort_order": 0
-    },
-    {
-      "id": 1,
-      "sort_order": 1
-    },
-    {
-      "id": 2,
-      "sort_order": 2
-    }
-  ]
-}
-```
-
-### Response
-
-```json
-{
-  "message": "Blocks reordered successfully"
-}
-```
-
----
-
-## ブロック削除
-
-### DELETE /blocks/{id}
-
-指定したブロックを削除する。
-
-| 項目     | 内容     |
-| ------ | ------ |
-| 認証     | 必要     |
-| 使用テーブル | blocks |
-| 優先度    | 中      |
-
-### Response
-
-```json
-{
-  "message": "Block deleted successfully"
-}
-```
-
----
-
-## ブロック更新
-
-### PUT /blocks/{block}
-
-既存ブロックの内容を更新する。
-
-| 項目 | 内容 |
-|------|------|
-| 認証 | 必要 |
-| 使用テーブル | blocks |
-| 優先度 | 高 |
-
-### Request
-
-```json
-{
-  "data": {
-    "content": "更新後テキスト"
-  }
-}
-```
-
-### Response
-
-```json
-{
-  "id": 1,
-  "page_id": 1,
-  "type": "text",
-  "data": {
-    "content": "更新後テキスト"
-  },
-  "sort_order": 1,
-  "created_at": "2026-06-08T10:00:00Z",
-  "updated_at": "2026-06-08T10:05:00Z"
-}
-```
-## 利用可能ブロックタイプ
-### 現在実装済み
-heading
-text
-list
-button
-image
-form
-今後実装予定
-video
-divider
-Blockデータは data(JSON) カラムへ保存する。
-ブロック種別ごとに data の構造は異なる。
----
-
-# メディア関連API
-
-## ファイルアップロード
-
-### POST /media
-
-画像・動画・音声・ファイルをアップロードする。
-
-| 項目     | 内容    |
-| ------ | ----- |
-| 認証     | 必要    |
-| 使用テーブル | media_files |
-| 優先度    | 中     |
-
-### Request
-
-```text
-multipart/form-data
-file: アップロードファイル
-site_id: 1
-file → Laravelが自動判定
-```
-
-### Response
-
-```json
-{
-  "id": 1,
-  "file_name": "sample.png",
-  "file_path": "storage/media/sample.png",
-  "file_type": "image"
-}
-```
-
----
-
-# テーマ関連API
-
-## テーマ一覧取得
-
-### GET /themes
-
-使用できるテーマ一覧を取得する。
-
-| 項目     | 内容     |
-| ------ | ------ |
-| 認証     | 必要     |
-| 使用テーブル | themes |
-| 優先度    | 低      |
-
-### Response
-
-```json
-[
-  {
-    "id": 1,
-    "name": "Simple",
-    "css_path": "themes/simple.css"
-  },
-  {
-    "id": 2,
-    "name": "Business",
-    "css_path": "themes/business.css"
-  }
-]
-```
-
----
-
-## サイトテーマ更新
-
-### PUT /sites/{id}/theme
-
-サイトに適用するテーマを変更する。
-
-| 項目     | 内容            |
-| ------ | ------------- |
-| 認証     | 必要            |
-| 使用テーブル | sites, themes |
-| 優先度    | 低             |
-
-### Request
-
-```json
-{
-  "theme_id": 1
-}
-```
-
-### Response
-
-```json
-{
-  "message": "Theme updated successfully",
-  "site_id": 1,
-  "theme_id": 1
-}
-```
-
----
-
-# 統計関連API
-
-## 閲覧数登録
-
-### POST /analytics/view
-
-サイトまたはページの閲覧数を記録する。
-
-| 項目     | 内容        |
-| ------ | --------- |
-| 認証     | 不要        |
-| 使用テーブル | analytics |
-| 優先度    | 低         |
-
-### Request
-
-```json
-{
-  "site_id": 1,
-  "page_id": 1
-}
-```
-
-### Response
-
-```json
-{
-  "message": "View recorded"
-}
-```
-
----
-
-# フィードバック関連API
-
-## コメント投稿
-
-### POST /feedbacks
-
-公開サイトに対するコメントを投稿する。
-
-| 項目     | 内容        |
-| ------ | --------- |
-| 認証     | 不要        |
-| 使用テーブル | feedbacks |
-| 優先度    | 低         |
-
-### Request
-
-```json
-{
-  "site_id": 1,
-  "name": "guest",
-  "email": "guest@example.com",
-  "comment": "見やすいサイトです"
-}
-```
-
-### Response
-
-```json
-{
-  "message": "Feedback submitted successfully"
-}
-```
-
----
-
-# HTTPステータスコード
-
-| status | 意味         |
-| ------ | ---------- |
-| 200    | 正常取得       |
-| 201    | 作成成功       |
-| 400    | リクエスト不正    |
-| 401    | 未ログイン      |
-| 403    | 権限なし       |
-| 404    | データなし      |
-| 422    | バリデーションエラー |
-| 500    | サーバーエラー    |
-
----
-
-# 開発環境構築
-
-## Seeder実行
-
-```bash
-php artisan db:seed --class=DemoCmsSeeder
-```
-
-または
-
-```bash
-php artisan migrate:fresh --seed
-```
----
-
-# 実装優先度
-
-## 優先度 高
-
-6月中に優先して実装する。
-
-```text
-POST /sites
-GET /sites
-
-POST /sites/{site}/pages
-GET /sites/{site}/pages
-GET /pages/{id}
-
-GET /pages/{id}/blocks
-POST /pages/{page}/blocks
-PUT /blocks/{id}
-DELETE /blocks/{id}
-
-PUT /pages/{page}/blocks/reorder
-
-```
-
-## 優先度 中
-
-基本機能が完成してから実装する。
-
-```text
-POST /pages/{page}/autosave
-GET /pages/{page}/histories
-POST /histories/{history}/restore
-
-POST /media
-DELETE /pages/{id}
-```
-
-## 優先度 低
-
-後半または余裕がある場合に実装する。
-
-```text
-GET /themes
-PUT /sites/{id}/theme
-POST /analytics/view
-POST /feedbacks
-PUT /sites/{id}
-DELETE /sites/{id}
-```
----
-
-# 注意事項
-
-* 認証が必要なAPIはLaravel Breezeのログイン状態を使用する
-* 他人のsite_idやpage_idを操作できないようにする
-* 保存系APIはバリデーションを必ず行う
-* 画像・動画本体はDBに保存しない
-* DBにはファイルパスのみ保存する
-* クレジットカード情報は保存しない
-* 決済機能は初期実装では対象外とする
-* API仕様を変更する場合はdocs/api-design.mdを更新する
+F-03は同じ基本項目＋`form_schema`（回答時fields/options）、`answers` を返す。現在のフォーム定義で再解釈しない。page_id=nullでも過去のページ名を表示。F-04 → `{"success":true,"deleted_id":801}`、F-05 `{"submission_ids":[801,802]}` → `{"success":true,"deleted_count":2}`。物理削除案、全件の所属・存在を検証し全件ロールバック。回答のキャッシュ禁止。
+
+## 8. エラーコードとUI処理
+
+| HTTP | code | 対応 |
+|---|---|---|
+| 400 | BAD_REQUEST | JSON構文等不正 |
+| 401 | UNAUTHENTICATED | 未保存保護・再ログイン案内 |
+| 403 | FORBIDDEN | 所有者以外・操作不可 |
+| 404 | NOT_FOUND / PUBLIC_PAGE_NOT_FOUND / FORM_NOT_FOUND | 不存在・非公開、一般側は詳細非開示 |
+| 405 | METHOD_NOT_ALLOWED | 廃止・不正メソッド |
+| 409 | REVISION_CONFLICT | 保存停止、最新取得確認 |
+| 409 | PAGE_IS_PUBLISHED / SITE_HAS_PUBLISHED_PAGES | 公開停止案内 |
+| 409 | PUBLISHED_SLUG_CONFLICT | slug修正・再公開案内 |
+| 409 | PUBLISH_CONFIRMATION_REQUIRED / COPY_CONFIRMATION_REQUIRED | 警告確認・再送 |
+| 409 | FORM_VERSION_CONFLICT | 再読み込み案内 |
+| 413 | PAYLOAD_TOO_LARGE | 受信上限超過（非JSONの場合あり） |
+| 415 | UNSUPPORTED_MEDIA_TYPE | リクエスト形式不正 |
+| 419 | CSRF_TOKEN_MISMATCH | セッション・CSRF再取得 |
+| 422 | VALIDATION_ERROR / SCHEMA_VERSION_UNSUPPORTED / SLUG_DUPLICATE | 項目別エラー |
+| 422 | BLOCK_LIMIT_EXCEEDED / INVALID_BLOCK_TYPE / INVALID_PARENT / CIRCULAR_REFERENCE / CONTAINER_DEPTH_EXCEEDED / DUPLICATE_LAYOUT_ROLE | ブロック検証 |
+| 422 | INVALID_IMAGE_REFERENCE / IMAGE_TOO_LARGE / INVALID_IMAGE_TYPE | 画像検証 |
+| 422 | INVALID_FORM_DEFINITION / FORM_FIELD_LIMIT_EXCEEDED / FORM_VALIDATION_ERROR | フォーム検証 |
+| 429 | RATE_LIMIT_EXCEEDED | 送信間隔を空ける |
+| 500 / 503 | INTERNAL_SERVER_ERROR / SERVICE_UNAVAILABLE | 編集を保持、再試行案内 |
+
+通信途絶は処理成功か不明なため無条件再送・成功表示をしない。各APIでPolicy・トランザクション・入力検証を行い、本番レスポンスにSQLやスタックトレースを出さない。API一覧・テストはPostgreSQL環境で統合確認する。

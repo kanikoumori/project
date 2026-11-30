@@ -1,477 +1,145 @@
-#用途
-・現在のフォルダ構成と、どこを誰が触るかを書くファイル
-以下記入例
+# Worktree・ファイル管理規約
 
-## 主に編集する場所
+2026-11-30 更新
 
-### バックエンド担当
+## 目的
 
-- 主に触る場所
-- app/Http/Controllers/
-- app/Models/
-- database/migrations/
-- routes/api.php
-- routes/web.php
+開発担当者ごとの変更範囲と共有ファイルを明確にし、
+GitHub上での競合や無断変更を防止する。
 
-### フロントエンドA（UI担当）
+担当範囲はhandover.mdを基準とする。
+未承認の担当変更は開発開始時に合意する。
 
-- 主に触る場所
-- resources/views/dashboard/
-- resources/views/editor/
-- resources/css/dashboard/
-- resources/css/editor/
-- resources/css/components/
-- resources/css/theme/
+## 1. PG①：エディタ・フロントエンド
 
-### フロントエンドB（エディタ担当）
+主な管理対象：
 
-- 主に触る場所
 - resources/js/editor/
-- resources/js/preview/
 - resources/js/autosave/
+- resources/js/preview/
 - resources/views/editor/
 - resources/views/preview/
+- resources/css/editor/
 
-### テスト・資料担当
+主な責任：
 
-- 主に触る場所
-- resources/views/templates/
+- ブロック追加・編集・削除・並べ替え
+- Serializer・Renderer・PropertyManager
+- Undo / Redo・自動保存
+- コンテナ・レスポンシブ設定
+- エディタ内ページ切替
+- フォーム編集UI
+- プレビュー・共通描画
+
+## 2. PG②：バックエンド・管理画面
+
+主な管理対象：
+
+- app/Http/Controllers/
+- app/Http/Requests/
+- app/Models/
+- app/Policies/
+- database/migrations/
+- database/seeders/
+- resources/views/dashboard/
+- resources/views/pages/
+- resources/js/dashboard/
+- resources/css/dashboard/
+
+公開関連のView・JavaScript・CSSも担当する。
+新規ファイルの配置はAPI・UI設計を基準とする。
+
+主な責任：
+
+- DB設計・マイグレーション
+- API・認証・所有者認可
+- サイト・ページ管理
+- 保存・競合制御
+- 画像管理
+- 公開・公開停止
+- フォーム回答保存・回答管理
+- Render・バックアップ
+
+## 3. テスト担当
+
+主な管理対象：
+
 - tests/
-- docs/
-- README.md
-- public/
+- docs/project-status.md
+- docs/test-plan.md
+- 開発管理台帳
+- テスト結果・証跡
 
-## 各フォルダの主な役割
+主な責任：
 
-- public/images
-→ ロゴ・アイコン・固定画像
+- 既存機能の回帰テスト
+- API正常系・異常系テスト
+- 認可・セキュリティ確認
+- PostgreSQL上の動作確認
+- PC・スマートフォン表示確認
+- 受入テスト
+- 不具合・進捗管理
+- リリース判定資料
 
-- README.md
-→ プロジェクト全体の説明・環境構築
+各PGも担当機能の自動テストを作成する。
 
-- docs/README.md
-→ docsフォルダ内の設計書一覧・案内
+## 4. 共有ファイル
 
-- resources/views/auth
-→ ログイン・新規登録など認証画面
+| ファイル・領域 | 管理方法 |
+|---|---|
+| routes/web.php | PG①窓口案・PG②内容確認 |
+| routes/api.php（存在する場合） | 両PGで確認 |
+| BlockController | PG②管理案 |
+| database/migrations/ | PG②管理・事前共有 |
+| composer.json / composer.lock | 共同確認 |
+| package.json / package-lock.json | 共同確認 |
+| vite.config.js | 共同確認 |
+| .env.example | 共同確認 |
+| 共通Renderer・JSON契約 | 両PGでレビュー |
+| 共通CSS・Blade | 編集前に共有 |
+| docs/ | 各資料担当者・共同レビュー |
 
-- resources/views/editor
-→ サイト作成画面
+担当変更案は12月2日に確認する。
 
-- resources/js/editor
-→ エディタの操作処理
+## 5. Git運用
 
-- routes/api.php
-→ API専用ルート（将来利用）
+Markdownのみの変更はdevelopで直接作業・push可能。
 
-- routes/auth.php
-→ Breeze認証ルート
+それ以外の変更は原則として
+feature/fixブランチからPRを作成する。
 
-- routes/web.php
-→ 画面遷移・APIルート
+mainへの直接pushは禁止する。
 
-## よく触る場所
+詳細はgit-rules.mdを参照。
 
-| 場所                   | 内容         |
-| -------------------- | ---------- |
-| routes/web.php       | 画面・APIルート  |
-| app/Http/Controllers | 処理         |
-| app/Models           | DBモデル      |
-| database/migrations  | DB構造       |
-| resources/views      | Blade画面    |
-| resources/js         | JavaScript |
-| resources/css        | CSS        |
+## 6. Git管理外・自動生成ファイル
 
-## 共有編集注意
-
-以下のファイルは衝突しやすいため、
-編集前に担当者へ共有する。
-
-- routes/web.php
-- routes/api.php
-- composer.json
-- package.json
-- vite.config.js
-- database/migrations/*
-
-## 編集対象外
-
+- .env
 - vendor/
 - node_modules/
-- .env
 - storage/framework/
 - bootstrap/cache/
+- public/build/
 
-# Worktree
+秘密情報および実行環境固有の生成物は
+不用意にコミットしない。
+実際の管理対象は.gitignoreとgit ls-filesで確認する。
 
-## 基本構成
+## 7. ディレクトリ構成の確認
 
-project/
-├ app/
-|　├ Http
-|　├ Models
-│　├ Providers
-|　└ View/
-├ database/
-├ public/
-├ resources/
-│  ├ css/
-│  ├ js/
-│  └ views/
-├ routes/
-├ tests/
-└ docs/
+最新のファイル構成はGitの管理情報を正本とする。
 
-## 詳細構成
+```bash
+git ls-files app database resources routes tests docs
+```
 
-C:.
-|   .editorconfig
-|   .env
-|   .env.example
-|   .gitattributes
-|   .gitignore
-|   .styleci.yml
-|   artisan
-|   CHANGELOG.md
-|   composer.json
-|   composer.lock
-|   package-lock.json
-|   package.json
-|   phpunit.xml
-|   postcss.config.js
-|   README.md
-|   structure.txt
-|   tailwind.config.js
-|   vite.config.js
-|   
-+---app
-|   +---Http
-|   |   +---Controllers
-|   |   |   |   AnalyticsController.php ※未実装
-|   |   |   |   BlockController.php
-|   |   |   |   Controller.php
-|   |   |   |   DashboardController.php　※未実装
-|   |   |   |   EditorController.php
-|   |   |   |   PageController.php
-|   |   |   |   PageHistoryController.php
-|   |   |   |   PreviewController.php　※未実装
-|   |   |   |   ProfileController.php
-|   |   |   |   PublishController.php　※未実装
-|   |   |   |   SiteController.php
-|   |   |   |   
-|   |   |   \---Auth
-|   |   |           AuthenticatedSessionController.php
-|   |   |           ConfirmablePasswordController.php
-|   |   |           EmailVerificationNotificationController.php
-|   |   |           EmailVerificationPromptController.php
-|   |   |           NewPasswordController.php
-|   |   |           PasswordController.php
-|   |   |           PasswordResetLinkController.php
-|   |   |           RegisteredUserController.php
-|   |   |           VerifyEmailController.php
-|   |   |           
-|   |   \---Requests
-|   |       |   ProfileUpdateRequest.php
-|   |       |   
-|   |       \---Auth
-|   |               LoginRequest.php
-|   |               
-|   +---Models
-|   |       Block.php
-|   |       Page.php
-|   |       PageHistory.php
-|   |       Site.php
-|   |       User.php
-|   |
-|   +---Policies
-|   |       BlockPolicy.php
-|   |       PageHistoryPolicy.php
-|   |       PagePolicy.php
-|   |       SitePolicy.php       
-|   |       
-|   +---Providers
-|   |       AppServiceProvider.php
-|   |       
-|   \---View
-|       \---Components
-|               AppLayout.php
-|               GuestLayout.php
-|               
-+---bootstrap
-|   |   app.php
-|   |   providers.php
-|   |   
-|   \---cache
-|           
-+---config
-|       app.php
-|       auth.php
-|       cache.php
-|       database.php
-|       filesystems.php
-|       logging.php
-|       mail.php
-|       queue.php
-|       services.php
-|       session.php
-|       
-+---database
-|   |   .gitignore
-|   |   
-|   +---factories
-|   |       UserFactory.php
-|   |       
-|   +---migrations
-|   |       0001_01_01_000000_create_users_table.php
-|   |       0001_01_01_000001_create_cache_table.php
-|   |       0001_01_01_000002_create_jobs_table.php
-|   |       2026_05_29_042508_create_sites_table.php
-|   |       2026_05_29_042543_create_pages_table.php
-|   |       2026_05_29_042558_create_blocks_table.php
-|   |       2026_05_29_042611_create_page_histories_table.php
-|   |       
-|   \---seeders
-|           DatabaseSeeder.php
-|           DemoCmsSeeder.php
-|           TemplateSeeder.php
-|           UserSeeder.php     
-|           
-+---docs
-|       api-design.md
-|       coding-rules.md
-|       database-design.md
-|       deployment.md
-│       frontend-api-guide.md
-|       git-rules.md
-|       meeting-log.md
-|       README.md
-|       requirements.md
-|       worktree.md
-|       
-+---lang
-|   +---en
-|   |       auth.php
-|   |       pagination.php
-|   |       passwords.php
-|   |       validation.php
-|   |
-|   \---ja
-|           auth.php
-|           pagination.php
-|           passwords.php
-|           validation.php
-|
-+---node_modules ※Git管理外・中身は記載しない
-|                   
-+---public
-|   |   .htaccess
-|   |   favicon.ico
-|   |   index.php
-|   |   robots.txt
-|   |   
-│   +---images
-|   |       Image.jpeg
-|   |       Image.png
-│   │
-|   \---build ※Vite自動生成
-|               
-+---resources
-|   +---css
-|   |   |   app.css
-|   |   |   style_main.css
-|   |   |   
-|   |   +---components
-|   |   |       button.css
-|   |   |       card.css
-|   |   |       form.css
-|   |   |       modal.css
-|   |   |       navbar.css
-|   |   |       
-|   |   +---dashboard
-|   |   |       analytics.css
-|   |   |       dashboard.css
-|   |   |       settings.css
-|   |   |       
-|   |   |       
-|   |   +---editor
-|   |   |       blocks.css
-|   |   |       canvas.css
-|   |   |       editor.css
-|   |   |       property.css
-|   |   |       sidebar.css
-|   |   |       toolbar.css
-|   |   |       
-|   |   \---theme
-|   |           colors.css
-|   |           darkmode.css
-|   |           fonts.css
-|   |           theme.css
-|   |           
-|   +---js
-|   |   |   app.js
-|   |   |   bootstrap.js
-|   |   |   
-|   |   +---analytics
-|   |   |       analytics.js
-|   |   |       feedback.js
-|   |   |       visitor-chart.js
-|   |   |       
-|   |   +---autosave
-|   |   |       autosave.js
-|   |   |       realtime-save.js
-|   |   |       version-control.js
-|   |   |
-|   |   +---dashboard
-|   |   |       site-modal.js
-|   |   |       
-|   |   +---editor
-|   |   |   |   drag-drop.js
-|   |   |   |   editor.js
-|   |   |   |   property-manager.js
-|   |   |   |   resize.js
-|   |   |   |
-|   |   |   +---blocks
-|   |   |   |       ButtonBlock.js
-|   |   |   |       FormBlock.js
-|   |   |   |       HeadingBlock.js
-|   |   |   |       ImageBlock.js
-|   |   |   |       ListBlock.js
-|   |   |   |       TextBlock.js
-|   |   |   |
-|   |   |   \---managers
-|   |   |           BlockManager.js
-|   |   |           HistoryManager.js
-|   |   |           PropertyManager.js
-|   |   |           SelectionManager.js
-|   |   |
-|   |   +---preview
-|   |   |       preview.js
-|   |   |       responsive.js
-|   |   |       
-|   |   \---theme
-|   |           color-manager.js
-|   |           font-manager.js
-|   |           theme-switcher.js
-|   |           
-|   \---views
-|       |   dashboard.blade.php
-|       |   welcome.blade.php
-|       |   
-|       +---auth
-|       |       confirm-password.blade.php
-|       |       forgot-password.blade.php
-|       |       login.blade.php
-|       |       profile.blade.php
-|       |       register.blade.php
-|       |       reset-password.blade.php
-|       |       verify-email.blade.php
-|       |       
-|       +---components
-|       |       application-logo.blade.php
-|       |       auth-session-status.blade.php
-|       |       danger-button.blade.php
-|       |       dropdown-link.blade.php
-|       |       dropdown.blade.php
-|       |       input-error.blade.php
-|       |       input-label.blade.php
-|       |       modal.blade.php
-|       |       nav-link.blade.php
-|       |       primary-button.blade.php
-|       |       responsive-nav-link.blade.php
-|       |       secondary-button.blade.php
-|       |       text-input.blade.php
-|       |       
-|       +---dashboard
-|       |       analytics.blade.php
-|       |       demo-sites.blade.php
-|       |       index.blade.php
-|       |       settings.blade.php
-|       |       sidebar.blade.php
-|       |       sites.blade.php
-|       |       
-|       +---editor
-|       |       blocks.blade.php
-|       |       canvas.blade.php
-|       |       history.blade.php
-|       |       index.blade.php
-|       |       property.blade.php
-|       |       sidebar.blade.php
-|       |       toolbar.blade.php
-|       |   
-|       +---layouts
-|       |       app.blade.php
-|       |       guest.blade.php
-|       |       navigation.blade.php
-|       |
-|       +---pages
-|       |       index.blade.php
-|       |       
-|       +---preview
-|       |       desktop.blade.php
-|       |       index.blade.php
-|       |       mobile.blade.php
-|       |       
-|       +---profile
-|       |   |   edit.blade.php
-|       |   |   
-|       |   \---partials
-|       |           delete-user-form.blade.php
-|       |           update-password-form.blade.php
-|       |           update-profile-information-form.blade.php
-|       |           
-|       +---publish
-|       |       domain.blade.php
-|       |       export.blade.php
-|       |       publish.blade.php
-|       |       
-|       \---templates
-|               blog.blade.php
-|               default.blade.php
-|               landing.blade.php
-|               portfolio.blade.php
-|               
-+---routes
-|       api.php
-|       auth.php
-|       console.php
-|       web.php
-|       
-+---storage
-|   +---app
-|   |   |   .gitignore
-|   |   |   
-|   |   +---private
-|   |   |       .gitignore
-|   |   |       
-|   |   \---public
-|   |           .gitignore
-|   |           
-|   +---framework
-|   |           
-|   \---logs
-|           .gitignore
-|           
-+---tests
-|   |   AuthTest.php
-|   |   AutosaveTest.php
-|   |   EditorTest.php
-|   |   Pest.php
-|   |   SiteTest.php
-|   |   TestCase.php
-|   |   
-|   +---Feature
-|   |   |   ExampleTest.php
-|   |   |   ProfileTest.php
-|   |   |   
-|   |   \---Auth
-|   |           AuthenticationTest.php
-|   |           EmailVerificationTest.php
-|   |           PasswordConfirmationTest.php
-|   |           PasswordResetTest.php
-|   |           PasswordUpdateTest.php
-|   |           RegistrationTest.php
-|   |           
-|   \---Unit
-|           ExampleTest.php
-|           
-\---vendor ※Git管理外・中身は記載しない
+詳細ツリーを固定的に掲載せず、
+現在のリポジトリから確認する。
+
+## 関連資料
+
+- [引き継ぎ計画](handover.md)
+- [Git運用規約](git-rules.md)
+- [コーディング規約](coding-rules.md)
+- [API設計](api-design.md)
+- [UI設計](ui-design.md)

@@ -13,7 +13,7 @@
 ## 開発環境
 
 * Laravel 12
-* PHP 8.2
+* PHP 8.4.27（統一方針。Renderを含む適用状況は確認する）
 * PostgreSQL 16
 * Node.js
 * Vite
@@ -88,11 +88,9 @@ DB_PASSWORD=xxxxx
 
 # 初回デプロイ手順
 
-## 1. GitHubへpush
+## 1. mainブランチへ統合
 
-```bash
-git push origin main
-```
+developからmainへのPull Requestを作成し、レビュー・テスト後にマージする。mainへの直接pushは禁止する。
 
 ---
 
@@ -158,13 +156,9 @@ php artisan migrate --force
 
 # 更新時デプロイ
 
-mainへマージ後
+Pull Requestを通じてmainへマージする。
 
-```bash
-git push origin main
-```
-
-Renderが自動デプロイを実行する。
+自動デプロイが有効な場合、Renderがデプロイを実行する。
 
 ---
 
@@ -178,13 +172,15 @@ php artisan migrate:status
 git status
 ```
 
-必要に応じて
+本番DBのバックアップと接続先を確認する。
+
+必要なマイグレーションは以下で適用する。
 
 ```bash
-php artisan migrate:fresh
+php artisan migrate --force
 ```
 
-を実行する。
+**本番DBでの `migrate:fresh` は禁止する。**
 
 ---
 
@@ -192,9 +188,7 @@ php artisan migrate:fresh
 
 ## APP_KEY エラー
 
-```bash
-php artisan key:generate
-```
+Renderの環境変数APP_KEYが正しく設定されているか確認する。既存の本番APP_KEYを不用意に再生成しない。新規環境で未設定の場合のみ、安全に生成・設定する。
 
 ---
 
