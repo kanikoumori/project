@@ -42,7 +42,7 @@
     cursor: pointer;
 }
 
-.block.selected .delete-button {
+.block.selected > .delete-button {
     display: block;
 }
 
