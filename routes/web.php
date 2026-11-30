@@ -31,7 +31,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/dashboard/settings', fn () => view('dashboard.settings'))
         ->name('dashboard.settings');
-        
+
     Route::get('/dashboard/demo-sites', function () {
         $demoSites = Site::where('user_id', auth()->id())
             ->where('status', 'demo')
@@ -52,10 +52,10 @@ Route::middleware('auth')->group(function () {
     // Sites
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
-    
+
     Route::put('/sites/{site}', [SiteController::class, 'update'])
         ->name('sites.update');
-    
+
     Route::delete('/sites/{site}', [SiteController::class, 'destroy'])
         ->name('sites.destroy');
 
@@ -74,7 +74,7 @@ Route::middleware('auth')->group(function () {
 
     Route::delete('/pages/{page}', [PageController::class, 'destroy'])
         ->name('pages.destroy');
-        
+
     // Editor
     Route::get('/editor/{page}', [EditorController::class, 'show'])
         ->name('editor.show');
@@ -94,7 +94,7 @@ Route::middleware('auth')->group(function () {
     );
     Route::put('/blocks/{block}', [BlockController::class, 'update'])->name('blocks.update');
     Route::delete('/blocks/{block}', [BlockController::class, 'destroy'])->name('blocks.destroy');
-    
+
 
     // reorder
     Route::put('/pages/{page}/blocks/reorder', [BlockController::class, 'reorder'])->name('blocks.reorder');
@@ -103,7 +103,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pages/{page}/histories', [PageHistoryController::class, 'index'])->name('pages.histories');
 
-    Route::post('/histories/{history}/restore', [PageHistoryController::class, 'restore'])->name('histories.restore');
+    // DB履歴復元APIはコンテナの親子関係・設定の復元に未対応のため無効化
+    // Route::post('/histories/{history}/restore', [PageHistoryController::class, 'restore'])->name('histories.restore');
 
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])
