@@ -115,12 +115,71 @@ PostgreSQLの接続情報を.envに設定する。
 
 ### 5. データベース
 
-接続先が開発用DBであることを確認してから実行する。
+通常の開発環境ではPostgreSQL 16を使用する。
+
+`.env.example` はPostgreSQLを既定とする設定例である。
+DB名・ユーザー名・パスワードは各自の開発環境に合わせて設定する。
+既存の `.env` やAPP_KEYを無断で上書きしない。
+
+#### PHPのDBドライバー確認
+
+```bash
+php -r "print_r(PDO::getAvailableDrivers());"
+```
+
+`pgsql` および `sqlite` が利用可能であることを確認する。
+
+#### LaravelのDB接続設定確認
+
+```bash
+php artisan tinker
+```
+
+Tinker内で以下を実行する。
+
+```php
+config('database.default');
+config('database.connections.pgsql.database');
+config('database.connections.pgsql.host');
+(bool) config('database.connections.pgsql.url');
+app()->configurationIsCached();
+```
+
+通常開発時の接続方式が `pgsql` であり、接続先が承認済みのローカル開発DBであることを確認する。
+
+DB_URLが設定されている場合や設定キャッシュが有効な場合は、実際の接続先を確認できるまで後続作業を行わない。
+
+接続設定に問題がないことを確認した後、以下を実行する。
+
+```php
+DB::selectOne('SELECT current_database() AS db, version() AS version');
+```
+
+DB名およびPostgreSQLサーバーのバージョンを確認する。
+認証情報は共有しない。
+
+Tinkerを終了する。
+
+```php
+exit
+```
+
+#### マイグレーションの確認
 
 ```bash
 php artisan migrate:status
-php artisan migrate
 ```
+
+未適用のマイグレーションがある場合は、接続先を確認し、必要なバックアップと管理者承認を得たうえで適用する。
+
+#### 注意事項
+
+- 通常開発環境はPostgreSQL 16を使用する。
+- 既存のLaravel自動テストはSQLite in-memoryを使用する。
+- DB移行・制約・復元検証は独立PostgreSQL検証DBを使用する。
+- 既存DBの無断削除・初期化・移行を行わない。
+- 既存環境では `composer setup` を使用しない。
+- 依存関係の更新およびセキュリティパッチの適用は別途承認を必要とする。
 
 ### 6. アプリケーションの起動
 
