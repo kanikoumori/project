@@ -1,4 +1,5 @@
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
+import { applyButtonSize, normalizeButtonSizeMode } from '../services/ButtonSize.js';
 
 export class PropertyManager {
 
@@ -459,6 +460,12 @@ export class PropertyManager {
                 <hr>
 
                 <div class="accordion-title">サイズ設定</div>
+
+                <label>サイズモード</label>
+                <select id="button-size-mode">
+                    <option value="auto">自動サイズ</option>
+                    <option value="fixed">固定サイズ</option>
+                </select>
 
                 <label>幅（px）</label>
                 <input
@@ -1694,22 +1701,61 @@ export class PropertyManager {
                 this.editor.markDirty();
             });
 
+        // サイズモードの設定
+        const modeSelect = document.getElementById('button-size-mode');
+
+        const sizeInputs = [
+            'button-width-number',
+            'button-width-range',
+            'button-height-number',
+            'button-height-range'
+        ].map(id => document.getElementById(id));
+
+        const syncSizeControls = () => {
+            const mode = normalizeButtonSizeMode(
+                block.dataset.buttonSizeMode
+            );
+
+            if (modeSelect) {
+                modeSelect.value = mode;
+            }
+
+            sizeInputs.forEach(input => {
+                if (input) {
+                    input.disabled = mode === 'auto';
+                }
+            });
+        };
+
+        // 自動・固定サイズの切替
+        modeSelect?.addEventListener('change', () => {
+            block.dataset.buttonSizeMode =
+                normalizeButtonSizeMode(modeSelect.value);
+
+            applyButtonSize(block, button);
+            syncSizeControls();
+
+            this.historyManager.save();
+            this.editor.markDirty();
+        });
+
         // 幅・高さの設定
         const bindSizeControl = (
             numberId,
             rangeId,
             datasetName,
-            styleProperty,
             min,
             max
         ) => {
-
             const numberInput = document.getElementById(numberId);
             const rangeInput = document.getElementById(rangeId);
 
             if (!numberInput || !rangeInput) return;
 
             const update = (value) => {
+                if (normalizeButtonSizeMode(
+                    block.dataset.buttonSizeMode
+                ) === 'auto') return;
 
                 if (value === '') return;
 
@@ -1722,8 +1768,9 @@ export class PropertyManager {
                 numberInput.value = size;
                 rangeInput.value = size;
 
-                button.style[styleProperty] = `${size}px`;
                 block.dataset[datasetName] = String(size);
+
+                applyButtonSize(block, button);
 
                 this.editor.markDirty();
             };
@@ -1752,7 +1799,6 @@ export class PropertyManager {
             'button-width-number',
             'button-width-range',
             'buttonWidth',
-            'width',
             50,
             500
         );
@@ -1762,10 +1808,13 @@ export class PropertyManager {
             'button-height-number',
             'button-height-range',
             'buttonHeight',
-            'height',
             20,
             200
         );
+
+        // プロパティパネルの初期状態を反映
+        syncSizeControls();
+
     }
 
     bindImageEvents(block) {

@@ -85,6 +85,13 @@ h6.editor-heading {
     max-width: 100%;
 }
 
+/* ボタンブロックの自動サイズ設定 */
+[data-type="button"][data-button-size-mode="auto"] > .editor-button {
+    padding: 12px 20px;
+    min-height: 20px;
+    overflow-wrap: anywhere;
+}
+
 .editor-button:hover,
 .image-upload-button:hover {
     background: #4a8cf0;
