@@ -11,7 +11,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->replace(
+            \Illuminate\Foundation\Http\Middleware\TrimStrings::class,
+            \App\Http\Middleware\PreserveBlockTrimStrings::class
+        );
+
+        $middleware->replace(
+            \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
+            \App\Http\Middleware\PreserveBlockEmptyStrings::class
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
