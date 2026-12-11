@@ -150,3 +150,63 @@ export function getListRangeEndpoints(list, selection) {
 
     return { start, end };
 }
+
+/**
+ * 選択されたリスト項目のDOM構造を確認する。
+ * 想定外の構造が存在する場合はfalseを返す。
+ */
+export function isSupportedListRange(list, endpoints) {
+    if (list?.tagName !== 'UL' || !endpoints) {
+        return false;
+    }
+
+    const items = Array.from(list.children);
+    const { start, end } = endpoints;
+
+    if (
+        !Number.isInteger(start?.index) ||
+        !Number.isInteger(end?.index) ||
+        start.index < 0 ||
+        end.index >= items.length ||
+        start.index >= end.index ||
+        items[start.index] !== start.item ||
+        items[end.index] !== end.item
+    ) {
+        return false;
+    }
+
+    // ul直下に想定外の要素や文字列がないか確認
+    const validChildren = Array.from(list.childNodes).every(node => {
+        if (node.nodeType === 3) {
+            return /^[ \t\r\n]*$/.test(node.textContent);
+        }
+
+        return node.nodeType === 1 &&
+            node.tagName === 'LI';
+    });
+
+    if (!validChildren) {
+        return false;
+    }
+
+    // 編集処理で想定している要素
+    const allowedTags = new Set([
+        'SPAN', 'DIV', 'P', 'BR'
+    ]);
+
+    const selectedItems = items.slice(
+        start.index,
+        end.index + 1
+    );
+
+    return selectedItems.every(item => {
+        if (item.hasAttribute('contenteditable')) {
+            return false;
+        }
+
+        return Array.from(item.querySelectorAll('*')).every(element =>
+            allowedTags.has(element.tagName) &&
+            !element.hasAttribute('contenteditable')
+        );
+    });
+}
