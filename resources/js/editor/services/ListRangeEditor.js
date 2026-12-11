@@ -64,3 +64,61 @@ export function replaceListRange(items, start, end, pastedText) {
         }
     };
 }
+
+/**
+ * 複数リスト項目にまたがるDOM上の選択位置を取得する。
+ * 対象外の選択範囲の場合はnullを返す。
+ */
+export function getListRangeEndpoints(list, selection) {
+    if (
+        list?.tagName !== 'UL' ||
+        !selection ||
+        selection.rangeCount !== 1 ||
+        selection.isCollapsed
+    ) {
+        return null;
+    }
+
+    const range = selection.getRangeAt(0);
+    const items = Array.from(list.children);
+
+    if (items.some(item => item.tagName !== 'LI')) {
+        return null;
+    }
+
+    const getEndpoint = (container, offset) => {
+        const element = container.nodeType === 1
+            ? container
+            : container.parentElement;
+
+        const item = element?.closest('li');
+
+        // 同一リストの直下にある項目だけを対象にする
+        if (!item || item.parentElement !== list) {
+            return null;
+        }
+
+        return {
+            index: items.indexOf(item),
+            item,
+            container,
+            offset
+        };
+    };
+
+    const start = getEndpoint(
+        range.startContainer,
+        range.startOffset
+    );
+
+    const end = getEndpoint(
+        range.endContainer,
+        range.endOffset
+    );
+
+    if (!start || !end || start.index >= end.index) {
+        return null;
+    }
+
+    return { start, end };
+}
