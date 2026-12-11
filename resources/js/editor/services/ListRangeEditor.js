@@ -67,7 +67,7 @@ export function replaceListRange(items, start, end, pastedText) {
 
 /**
  * 複数リスト項目にまたがるDOM上の選択位置を取得する。
- * 対象外の選択範囲の場合はnullを返す。
+ * ul自体が選択端点になる場合にも対応する。
  */
 export function getListRangeEndpoints(list, selection) {
     if (
@@ -86,14 +86,40 @@ export function getListRangeEndpoints(list, selection) {
         return null;
     }
 
-    const getEndpoint = (container, offset) => {
+    const getEndpoint = (container, offset, isStart) => {
+
+        // ul自体が選択端点の場合
+        if (container === list) {
+            const nodes = Array.from(list.childNodes);
+
+            const candidates = isStart
+                ? nodes.slice(offset)
+                : nodes.slice(0, offset).reverse();
+
+            const item = candidates.find(node =>
+                node.nodeType === 1 &&
+                node.tagName === 'LI'
+            );
+
+            if (!item) {
+                return null;
+            }
+
+            return {
+                index: items.indexOf(item),
+                item,
+                container: item,
+                offset: isStart ? 0 : item.childNodes.length
+            };
+        }
+
+        // 通常のli内部の選択端点
         const element = container.nodeType === 1
             ? container
             : container.parentElement;
 
         const item = element?.closest('li');
 
-        // 同一リストの直下にある項目だけを対象にする
         if (!item || item.parentElement !== list) {
             return null;
         }
@@ -108,12 +134,14 @@ export function getListRangeEndpoints(list, selection) {
 
     const start = getEndpoint(
         range.startContainer,
-        range.startOffset
+        range.startOffset,
+        true
     );
 
     const end = getEndpoint(
         range.endContainer,
-        range.endOffset
+        range.endOffset,
+        false
     );
 
     if (!start || !end || start.index >= end.index) {
