@@ -15,6 +15,15 @@ class Page extends Model
         'status',
     ];
 
+    protected $attributes = [
+        'revision' => 0,
+    ];
+
+    protected $casts = [
+        'revision' => 'integer',
+        'is_home' => 'boolean',
+    ];
+
     public function site()
     {
         return $this->belongsTo(Site::class);
