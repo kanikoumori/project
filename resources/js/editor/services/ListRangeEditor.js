@@ -210,3 +210,199 @@ export function isSupportedListRange(list, endpoints) {
         );
     });
 }
+
+/**
+ * 選択範囲の文字列置換結果を算出する。
+ * この段階ではDOMや履歴を変更しない。
+ */
+export function prepareListRangeReplacement(
+    list,
+    selection,
+    pastedText,
+    { readEditableText, getTextOffset }
+) {
+    const endpoints = getListRangeEndpoints(
+        list,
+        selection
+    );
+
+    if (!isSupportedListRange(list, endpoints)) {
+        return null;
+    }
+
+    const { start, end } = endpoints;
+
+    const selectedItems = Array.from(list.children)
+        .slice(start.index, end.index + 1);
+
+    const items = selectedItems.map(item =>
+        readEditableText(item)
+    );
+
+    const startOffset = getTextOffset(
+        start.item,
+        start.container,
+        start.offset
+    );
+
+    const endOffset = getTextOffset(
+        end.item,
+        end.container,
+        end.offset
+    );
+
+    // 文字列上の位置を確定できない場合は変更しない
+    if (
+        !Number.isInteger(startOffset) ||
+        !Number.isInteger(endOffset) ||
+        startOffset < 0 ||
+        endOffset < 0 ||
+        startOffset > items[0].length ||
+        endOffset > items[items.length - 1].length
+    ) {
+        return null;
+    }
+
+    const replacement = replaceListRange(
+        items,
+        { index: 0, offset: startOffset },
+        {
+            index: items.length - 1,
+            offset: endOffset
+        },
+        pastedText
+    );
+
+    return {
+        selectedItems,
+        items: replacement.items,
+        caret: replacement.caret
+    };
+}
+
+/**
+ * 共通編集関数を利用する貼り付けハンドラを生成する。
+ */
+export function createListPasteHandler({
+    readEditableText,
+    getTextOffset,
+    writeItemText,
+    setCaret
+}) {
+    return function handleListPaste(
+        list,
+        event,
+        { beforeChange, afterChange }
+    ) {
+        if (
+            event.defaultPrevented ||
+            !event.cancelable ||
+            !event.clipboardData?.types.includes('text/plain')
+        ) {
+            return false;
+        }
+
+        const doc = list.ownerDocument;
+        const selection = doc.getSelection();
+
+        const pastedText =
+            event.clipboardData.getData('text/plain');
+
+        // 変更内容を事前に算出する
+        const plan = prepareListRangeReplacement(
+            list,
+            selection,
+            pastedText,
+            { readEditableText, getTextOffset }
+        );
+
+        if (!plan) {
+            return false;
+        }
+
+        const { selectedItems, items, caret } = plan;
+
+        const first = selectedItems[0];
+        const last = selectedItems[selectedItems.length - 1];
+
+        // 個別の装飾や識別子を持つ構造は
+        // 現段階では独自処理の対象外とする
+        const hasUnsupportedAttributes =
+            selectedItems.some(item =>
+                item.hasAttribute('id') ||
+                Array.from(item.querySelectorAll('*'))
+                    .some(element =>
+                        Array.from(element.attributes)
+                            .some(attribute =>
+                                !(
+                                    element.tagName === 'BR' &&
+                                    attribute.name ===
+                                        'data-editor-placeholder' &&
+                                    attribute.value === 'true'
+                                )
+                            )
+                    )
+            );
+
+        if (hasUnsupportedAttributes) {
+            return false;
+        }
+
+        // 元のDOMを変更する前に新しい項目を生成する
+        const fragment = doc.createDocumentFragment();
+
+        const newItems = items.map((text, index) => {
+            const template =
+                index > 0 && index === items.length - 1
+                    ? last
+                    : first;
+
+            const item = template.cloneNode(false);
+
+            item.removeAttribute('data-blur-bound');
+
+            writeItemText(item, text);
+            fragment.appendChild(item);
+
+            return item;
+        });
+
+        // 復元した文字列が期待値と一致するか確認する
+        const valid = newItems.every((item, index) =>
+            readEditableText(item) === items[index]
+        );
+
+        if (!valid) {
+            return false;
+        }
+
+        const range = doc.createRange();
+
+        range.setStartBefore(first);
+        range.setEndAfter(last);
+
+        // 独自処理が可能な場合のみ標準処理を止める
+        event.preventDefault();
+
+        beforeChange();
+
+        // 選択された項目を新しい項目に置き換える
+        range.deleteContents();
+        range.insertNode(fragment);
+
+        list.removeAttribute('data-legacy-empty-list');
+
+        try {
+            // カーソル位置を復元する
+            setCaret(
+                newItems[caret.index],
+                caret.offset
+            );
+        } finally {
+            // DOM変更後は共通変更通知を実行する
+            afterChange();
+        }
+
+        return true;
+    };
+}
