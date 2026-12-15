@@ -23,4 +23,20 @@ class Site extends Model
     {
         return $this->hasMany(Page::class);
     }
+
+    public function publications()
+    {
+        return $this->hasMany(PagePublication::class);
+    }
+
+    public function images()
+    {
+        return $this->hasMany(Image::class);
+    }
+
+    public function formSubmissions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(FormSubmission::class);
+    }
+
 }
