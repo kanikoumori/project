@@ -33,4 +33,15 @@ class Page extends Model
     {
         return $this->hasMany(Block::class);
     }
+
+    public function publication()
+    {
+        return $this->hasOne(PagePublication::class);
+    }
+
+    public function formSubmissions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(FormSubmission::class);
+    }
+
 }
