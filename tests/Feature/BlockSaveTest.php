@@ -45,6 +45,8 @@ class BlockSaveTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'id' => $originalId,
@@ -103,6 +105,8 @@ public function test_deleted_block_can_be_created_again(): void
     // ブロックを削除して保存
     $this->actingAs($owner)
         ->postJson("/pages/{$page->id}/blocks/bulk", [
+            'schema_version' => 1,
+            'revision' => $page->fresh()->revision,
             'blocks' => [],
         ])
         ->assertOk();
@@ -114,6 +118,8 @@ public function test_deleted_block_can_be_created_again(): void
     // Undoで復元した状態を想定し、IDなしで再登録
     $response = $this->actingAs($owner)
         ->postJson("/pages/{$page->id}/blocks/bulk", [
+            'schema_version' => 1,
+            'revision' => $page->fresh()->revision,
             'blocks' => [
                 [
                     'type' => 'heading',
@@ -184,6 +190,8 @@ public function test_deleted_block_can_be_created_again(): void
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$pageA->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $pageA->fresh()->revision,
                 'blocks' => [
                     [
                         'id' => $blockA->id,
