@@ -14,7 +14,22 @@
 </head>
 
 <body>
-    <div id="editor-app">
+    <div id="editor-load-status"
+         role="status"
+         aria-live="polite"
+         style="padding: 12px; text-align: center;">
+        <span id="editor-load-message">
+            ページを読み込んでいます。しばらくお待ちください。
+        </span>
+
+        <button type="button"
+                id="editor-reload-button"
+                hidden>
+            再読み込み
+        </button>
+    </div>
+
+    <div id="editor-app" inert aria-busy="true">
         <div class="editor">
 
             @include('editor.toolbar')

@@ -6,6 +6,7 @@ import { DragDrop } from './drag-drop.js';
 import { Resize } from './resize.js';
 import { BlockSerializer } from './serializers/BlockSerializer.js';
 import { AutoSaveManager } from './services/AutoSaveManager.js';
+import { BlockApiClient } from './services/BlockApiClient.js';
 
 export class Editor {
     constructor() {
@@ -24,6 +25,8 @@ export class Editor {
         this.resize = new Resize();
         this.isSaving = false;
         this.savePromise = null;
+        this.revision = null;
+        this.isPageLoaded = false;
         this.blockManager = new BlockManager(
             this.propertyManager,
             this.historyManager,
@@ -96,6 +99,14 @@ export class Editor {
         });
         // ブラウザがオンラインに戻った際の案内
         window.addEventListener('online', () => {
+            // 保存停止中は通信復旧後も停止状態を維持
+            if (this.autoSaveManager.isPaused()) {
+                this.autoSaveManager.setSaveStatus(
+                    this.autoSaveManager.pauseReason
+                );
+                return;
+            }
+
             if (!this.autoSaveManager.isDirty) {
                 return;
             }
@@ -125,81 +136,91 @@ export class Editor {
                     console.error('手動保存に失敗しました:', error);
                 }
             });
-        document.getElementById('preview-button')
-            ?.addEventListener('click', async () => {
-                const previewButton =
-                    document.getElementById('preview-button');
+        // 画面遷移の二重実行を防止
+        let isNavigating = false;
 
-                if (previewButton.disabled) return;
+        const previewButton =
+            document.getElementById('preview-button');
 
+                const dashboardLink =
+            document.querySelector('.editor-logo');
+
+        // ブラウザのキャッシュから復帰した場合は遷移制御を解除
+        window.addEventListener('pageshow', (event) => {
+            if (!event.persisted) return;
+
+            isNavigating = false;
+
+            if (previewButton) {
+                previewButton.disabled = false;
+            }
+        });
+
+        const navigateAfterSave = async (destination) => {
+            if (isNavigating) return;
+
+            isNavigating = true;
+
+            if (previewButton) {
                 previewButton.disabled = true;
+            }
 
-                const timeoutMs = 30000;
-                const startedAt = Date.now();
+            try {
+                await this.ensureSavedBeforeNavigation();
 
+                // 保存完了後の状態を再確認
+                if (
+                    this.autoSaveManager.isDirty ||
+                    this.autoSaveManager.isPaused() ||
+                    this.isSaving ||
+                    this.savePromise
+                ) {
+                    throw new Error('保存が完了していません');
+                }
 
-                const waitForSave = async () => {
-                    if (!this.savePromise) return;
+                window.location.href = destination;
 
-                    const remaining = timeoutMs - (Date.now() - startedAt);
+            } catch (error) {
+                console.error('画面遷移前の保存確認に失敗しました:', error);
 
-                    if (remaining <= 0) {
-                        throw new Error('保存待機がタイムアウトしました');
-                    }
+                alert(
+                    '保存を完了できなかったため、画面を移動できませんでした。保存状態を確認してください。'
+                );
 
-                    await Promise.race([
-                        this.savePromise,
-                        new Promise((_, reject) =>
-                            setTimeout(
-                                () => reject(new Error('保存待機がタイムアウトしました')),
-                                remaining
-                            )
-                        )
-                    ]);
-                };
+                isNavigating = false;
 
-                try {
-                    while (true) {
-                        await waitForSave();
-
-                        if (Date.now() - startedAt >= timeoutMs) {
-                            throw new Error('保存処理がタイムアウトしました');
-                        }
-
-                        await this.save();
-
-                        if (!this.autoSaveManager.isDirty) {
-                            break;
-                        }
-                    }
-
-                    const pageId = document
-                        .getElementById('canvas')
-                        .dataset.pageId;
-
-                    window.location.href = `/preview/${pageId}`;
-
-                } catch (error) {
-                    console.error(error);
-
-                    alert(
-                        '保存を完了できなかったため、プレビューを開けませんでした。再度お試しください。'
-                    );
-                } finally {
+                if (previewButton) {
                     previewButton.disabled = false;
                 }
-            });
+            }
+        };
+
+        previewButton?.addEventListener('click', async () => {
+            const pageId = document
+                .getElementById('canvas')
+                .dataset.pageId;
+
+            await navigateAfterSave(`/preview/${pageId}`);
+        });
+
+        dashboardLink?.addEventListener('click', async (event) => {
+            event.preventDefault();
+
+            await navigateAfterSave(dashboardLink.href);
+        });
 
     }
     // ページの再読み込み
     async loadPage() {
+        this.isPageLoaded = false;
+        this.revision = null;
 
         const pageId = document
             .getElementById('canvas')
             .dataset.pageId;
 
-        const res = await fetch(`/pages/${pageId}/blocks`);
-        const blocks = await res.json();
+        const result = await BlockApiClient.getBlocks(pageId);
+        const blocks = result.blocks;
 
         // 現在DBに存在するブロックIDを記録
         this.persistedBlockIds = new Set(
@@ -212,10 +233,11 @@ export class Editor {
         this.historyManager.save();
 
         this.autoSaveManager.isDirty = false;
+
+        // 復元処理完了後にrevisionを確定
+        this.revision = result.revision;
+        this.isPageLoaded = true;
     }
-
-
-
     // ページ読み込み・Undo・Redoで共通使用する復元処理
     restoreBlocks(blocks) {
         const canvas = document.getElementById('canvas');
@@ -262,7 +284,6 @@ export class Editor {
                 elementsById.set(id, element);
             }
         }
-
         // 第2段階：親コンテナの内部へ移動する
         for (const { block, element } of restored) {
             const hasParentId =
@@ -304,8 +325,102 @@ export class Editor {
     }
 
 
+    // 画面遷移前に最新の編集内容の保存完了を確認
+    async ensureSavedBeforeNavigation(timeoutMs = 30000) {
+        if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+            throw new Error('保存待機時間が不正です');
+        }
+
+        const manager = this.autoSaveManager;
+        const deadline = Date.now() + timeoutMs;
+
+        const assertReady = () => {
+            if (
+                !this.isPageLoaded ||
+                !Number.isSafeInteger(this.revision) ||
+                this.revision < 0
+            ) {
+                throw new Error('ページの読み込みが完了していません');
+            }
+
+            if (manager.isPaused()) {
+                throw new Error(manager.pauseReason);
+            }
+
+            if (Date.now() >= deadline) {
+                throw new Error('保存待機がタイムアウトしました');
+            }
+        };
+
+        const waitWithinDeadline = async (promise) => {
+            const remaining = deadline - Date.now();
+
+            if (remaining <= 0) {
+                // 待機終了後も保存処理のPromise拒否を捕捉する
+                void Promise.resolve(promise).catch(() => {});
+
+                throw new Error('保存待機がタイムアウトしました');
+            }
+
+            let timer;
+
+            try {
+                await Promise.race([
+                    promise,
+                    new Promise((_, reject) => {
+                        timer = setTimeout(() => {
+                            reject(
+                                new Error('保存待機がタイムアウトしました')
+                            );
+                        }, remaining);
+                    })
+                ]);
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+
+        while (true) {
+            assertReady();
+
+            if (this.savePromise) {
+                await waitWithinDeadline(this.savePromise);
+                continue;
+            }
+
+            if (!manager.isDirty) {
+                manager.cancelScheduledSave();
+                return;
+            }
+
+            await waitWithinDeadline(this.save());
+        }
+    }
+
     // ボタンセーブ
     async save() {
+        // 競合・保存エラーによる停止中は保存禁止
+        if (this.autoSaveManager.isPaused()) {
+            const message = this.autoSaveManager.pauseReason;
+
+            this.autoSaveManager.setSaveStatus(message);
+
+            throw new Error(message);
+        }
+
+        // ページ取得・復元が完了していない場合は保存禁止
+        if (
+            !this.isPageLoaded ||
+            !Number.isSafeInteger(this.revision) ||
+            this.revision < 0
+        ) {
+            const message =
+                'ページの読み込みが完了していないため保存できません';
+
+            this.autoSaveManager.setSaveStatus(message);
+
+            throw new Error(message);
+        }
 
         if (this.savePromise) {
             return await this.savePromise;
@@ -352,98 +467,82 @@ export class Editor {
                 ) {
                     throw new Error('保存対象のブロック識別子が不正です');
                 }
-
-
-                const response = await fetch(
-                    `/pages/${pageId}/blocks/bulk`,
-                    {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken
-                        },
-                        body: JSON.stringify({
-                            blocks: blocksData
-                        }),
-                        signal: AbortSignal.timeout(30000)
-                    }
+                const result = await BlockApiClient.saveBlocks(
+                    pageId,
+                    this.revision,
+                    blocksData,
+                    csrfToken
                 );
-
-
-                if (!response.ok) {
-                    const error = new Error(`保存失敗 (HTTP ${response.status})`);
-                    error.status = response.status;
-                    throw error;
-                }
-            const result = await response.json();
-
-            // サーバーから返されたIDを検証
-            if (
-                result.success !== true ||
-                !Array.isArray(result.blockIds) ||
-                result.blockIds.length !== blocksData.length ||
-                !result.blockIds.every(
-                    id => Number.isSafeInteger(id) && id > 0
-                ) ||
-                new Set(result.blockIds).size !== result.blockIds.length
-            ) {
-                throw new Error('保存結果のブロックIDが不正です');
-            }
-
-
-            // 保存対象をclientKeyとDBのIDで対応付ける
-            const savedIdsByClientKey = new Map();
-
-            blocksData.forEach((block, index) => {
-                const key = block.clientKey;
-
+                // サーバーから返されたIDを検証
                 if (
-                    typeof key !== 'string' ||
-                    key.length === 0 ||
-                    savedIdsByClientKey.has(key)
+                    result.success !== true ||
+                    !Number.isSafeInteger(result.revision) ||
+                    result.revision !== this.revision + 1 ||
+                    !Array.isArray(result.blockIds) ||
+                    result.blockIds.length !== blocksData.length ||
+                    !result.blockIds.every(
+                        id => Number.isSafeInteger(id) && id > 0
+                    ) ||
+                    new Set(result.blockIds).size !== result.blockIds.length
                 ) {
-                    throw new Error('ブロックの識別子が不正です');
+                    throw new Error('保存結果のブロックIDが不正です');
                 }
 
-                savedIdsByClientKey.set(
-                    key,
-                    result.blockIds[index]
-                );
-            });
 
-            // 現在画面に存在するブロックへIDを反映
-            const canvas = document.getElementById('canvas');
+                // 保存対象をclientKeyとDBのIDで対応付ける
+                const savedIdsByClientKey = new Map();
 
-            canvas.querySelectorAll('.block').forEach(element => {
-                const key = element.dataset.clientKey;
+                blocksData.forEach((block, index) => {
+                    const key = block.clientKey;
 
-                // 保存開始後に追加されたブロックは対象外
-                if (!savedIdsByClientKey.has(key)) {
-                    return;
-                }
-                const savedId = savedIdsByClientKey.get(key);
-
-                // 同じclientKeyのブロックにはサーバーが確定したIDを反映する
-                element.dataset.blockId = String(savedId);
-
-            });
-
-            // 保存後のブロックIDをUndo・Redoの履歴にも反映
-            this.historyManager.syncSavedBlockIds(blocksData, result.blockIds);
-            // 保存成功時点でDBに存在するブロックIDを記録
-            this.persistedBlockIds = new Set(result.blockIds);
-            // DBから削除されたブロックの古いIDを操作履歴から解除
-            this.historyManager.removeDeletedBlockIds(result.blockIds);
-            // DBに存在しなくなったブロックIDを画面から解除
-            document.querySelectorAll('#canvas .block[data-block-id]')
-                .forEach(block => {
-                    const id = Number(block.dataset.blockId);
-
-                    if (!this.persistedBlockIds.has(id)) {
-                        delete block.dataset.blockId;
+                    if (
+                        typeof key !== 'string' ||
+                        key.length === 0 ||
+                        savedIdsByClientKey.has(key)
+                    ) {
+                        throw new Error('ブロックの識別子が不正です');
                     }
+
+                    savedIdsByClientKey.set(
+                        key,
+                        result.blockIds[index]
+                    );
                 });
+
+                // 現在画面に存在するブロックへIDを反映
+                const canvas = document.getElementById('canvas');
+
+                canvas.querySelectorAll('.block').forEach(element => {
+                    const key = element.dataset.clientKey;
+
+                    // 保存開始後に追加されたブロックは対象外
+                    if (!savedIdsByClientKey.has(key)) {
+                        return;
+                    }
+                    const savedId = savedIdsByClientKey.get(key);
+
+                    // 同じclientKeyのブロックにはサーバーが確定したIDを反映する
+                    element.dataset.blockId = String(savedId);
+
+                });
+
+                // 保存後のブロックIDをUndo・Redoの履歴にも反映
+                this.historyManager.syncSavedBlockIds(blocksData, result.blockIds);
+                // 保存成功時点でDBに存在するブロックIDを記録
+                this.persistedBlockIds = new Set(result.blockIds);
+                // DBから削除されたブロックの古いIDを操作履歴から解除
+                this.historyManager.removeDeletedBlockIds(result.blockIds);
+                // DBに存在しなくなったブロックIDを画面から解除
+                document.querySelectorAll('#canvas .block[data-block-id]')
+                    .forEach(block => {
+                        const id = Number(block.dataset.blockId);
+
+                        if (!this.persistedBlockIds.has(id)) {
+                            delete block.dataset.blockId;
+                        }
+                    });
+                // 保存結果のID同期完了後にrevisionを更新
+                this.revision = result.revision;
                 const hasNewChanges =
                     this.autoSaveManager.changeVersion !== savingVersion;
 
@@ -457,19 +556,27 @@ export class Editor {
                     hasNewChanges ? '未保存' : '保存済み'
                 );
 
-                } catch (error) {
+            } catch (error) {
                 this.autoSaveManager.isDirty = true;
 
-                this.autoSaveManager.setSaveStatus(
-                    '保存できませんでした。もう一度「一時保存」を押してください。'
-                );
+                if (error?.status === 409) {
+                    this.autoSaveManager.pause(
+                        '別の操作でページが更新されています。保存を停止しました。未保存の編集内容は保持されています。'
+                    );
+                } else {
+                    this.autoSaveManager.pause(
+                        '保存に失敗しました。保存状態を確認するまで再保存を停止します。'
+                    );
+                }
+
                 throw error;
 
             } finally {
                 this.isSaving = false;
 
                 if (saveButton) {
-                    saveButton.disabled = false;
+                    saveButton.disabled =
+                        this.autoSaveManager.isPaused();
                 }
             }
 
@@ -488,7 +595,7 @@ export class Editor {
         this.autoSaveManager.markDirty();
     }
 
-        refreshFromHistory(blocks) {
+    refreshFromHistory(blocks) {
         this.restoreBlocks(blocks);
     }
 
