@@ -14,11 +14,44 @@ class BlockController extends Controller
      */
     public function index(Page $page)
     {
-
         $this->authorize('view', $page);
-        return response()->json(
-        $page->blocks()->orderBy('sort_order')->get()
-    );
+
+        return DB::transaction(function () use ($page) {
+            $lockedPage = Page::query()
+                ->sharedLock()
+                ->findOrFail($page->getKey());
+
+            $this->authorize('view', $lockedPage);
+
+            $blocks = $lockedPage->blocks()
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
+                ->map(function (Block $block) {
+                    $result = $block->toArray();
+
+                    foreach (['data', 'settings'] as $field) {
+                        $raw = $block->getRawOriginal($field);
+
+                        $result[$field] = $raw === null
+                            ? null
+                            : json_decode(
+                                $raw,
+                                false,
+                                512,
+                                JSON_THROW_ON_ERROR
+                            );
+                    }
+
+                    return $result;
+                });
+            return response()->json([
+                'schema_version' => 1,
+                'page_id' => $lockedPage->id,
+                'revision' => $lockedPage->revision,
+                'blocks' => $blocks,
+            ]);
+        });
     }
     /**
      * ブロック作成
@@ -53,7 +86,35 @@ class BlockController extends Controller
     {
         $this->authorize('update', $page);
 
+        // JSONの元の値を使用して厳密な型検証を行う
+        $rawPayload = json_decode($request->getContent());
+
+        if (!$request->isJson() || !is_object($rawPayload)) {
+            throw ValidationException::withMessages([
+                'request' => 'JSONオブジェクトを指定してください。',
+            ]);
+        }
+
+        $errors = [];
+
+        if (!is_int($rawPayload->schema_version ?? null)) {
+            $errors['schema_version'] =
+                'schema_versionは整数で指定してください。';
+        }
+
+        if (!is_int($rawPayload->revision ?? null)) {
+            $errors['revision'] =
+                'revisionは整数で指定してください。';
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
         $validated = $request->validate([
+            'schema_version' => ['required', 'integer', 'in:1'],
+            'revision' => ['required', 'integer', 'min:0', 'max:9007199254740991'],
+
             'blocks' => ['present', 'array'],
             'blocks.*.id' => ['sometimes', 'required', 'integer', 'distinct'],
             'blocks.*.clientKey' => ['sometimes', 'required', 'string', 'distinct'],
@@ -65,6 +126,23 @@ class BlockController extends Controller
         ]);
 
         $blocks = $validated['blocks'];
+
+        foreach ($blocks as $index => &$blockData) {
+            $rawBlock = (array) (
+                ((array) ($rawPayload->blocks ?? []))[$index] ?? []
+            );
+
+            foreach (['data', 'settings'] as $field) {
+                if (array_key_exists($field, $blockData)) {
+                    $blockData[$field] = $this->restoreJsonShape(
+                        $rawBlock[$field] ?? null,
+                        $blockData[$field]
+                    );
+                }
+            }
+        }
+
+        unset($blockData);
 
         // clientKeyから保存データの位置を特定できるようにする
         $indicesByKey = [];
@@ -111,7 +189,31 @@ class BlockController extends Controller
             }
         }
 
-        $savedIds = DB::transaction(function () use ($blocks, $page) {
+        return DB::transaction(function () use ($blocks, $page, $validated) {
+            $page = Page::query()
+                ->lockForUpdate()
+                ->findOrFail($page->getKey());
+
+            $this->authorize('update', $page);
+
+            if ($page->revision !== (int) $validated['revision']) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'REVISION_CONFLICT',
+                    'message' => 'ページが既に更新されています。',
+                    'current_revision' => $page->revision,
+                ], 409);
+            }
+
+            if ($page->revision >= 9007199254740991) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'REVISION_LIMIT_REACHED',
+                    'message' => 'revisionが上限に達しています。',
+                    'current_revision' => $page->revision,
+                ], 409);
+            }
+
             $savedIds = [];
             $idsByClientKey = [];
 
@@ -135,7 +237,34 @@ class BlockController extends Controller
                     $block = $page->blocks()
                         ->findOrFail($blockData['id']);
 
-                    $block->update($attributes);
+                    $block->fill($attributes);
+
+                    // arrayキャストで検知できないJSON構造変更を補完する
+                    $rawJsonUpdates = [];
+
+                    foreach (['data', 'settings'] as $field) {
+                        if (!array_key_exists($field, $attributes)) {
+                            continue;
+                        }
+
+                        $rawBefore = $block->getRawOriginal($field);
+                        $rawAfter = $block->getAttributes()[$field];
+
+                        if ($rawBefore !== $rawAfter && !$block->isDirty($field)) {
+                            $rawJsonUpdates[$field] = $rawAfter;
+                        }
+                    }
+
+                    $block->save();
+
+                    if ($rawJsonUpdates !== []) {
+                        $rawJsonUpdates['updated_at'] = now();
+
+                        DB::table('blocks')
+                            ->where('page_id', $page->id)
+                            ->where('id', $block->id)
+                            ->update($rawJsonUpdates);
+                    }
                 } else {
                     $block = $page->blocks()->create($attributes);
                 }
@@ -167,13 +296,16 @@ class BlockController extends Controller
                 ->whereNotIn('id', $savedIds)
                 ->delete();
 
-            return $savedIds;
-        });
+            // 保存成功時にrevisionを更新
+            $page->revision++;
+            $page->save();
 
-        return response()->json([
-            'success' => true,
-            'blockIds' => $savedIds,
-        ]);
+            return response()->json([
+                'success' => true,
+                'revision' => $page->revision,
+                'blockIds' => $savedIds,
+            ]);
+        });
     }
 
     /**
@@ -229,5 +361,33 @@ class BlockController extends Controller
         return response()->json([
             'message' => 'cleared'
         ]);
+    }
+    private function restoreJsonShape(
+        mixed $raw,
+        mixed $normalized
+    ): mixed {
+        if (is_object($raw) && is_array($normalized)) {
+            $result = new \stdClass();
+
+            foreach ($normalized as $key => $value) {
+                $result->{(string) $key} = $this->restoreJsonShape(
+                    $raw->{(string) $key} ?? null,
+                    $value
+                );
+            }
+
+            return $result;
+        }
+
+        if (is_array($raw) && is_array($normalized)) {
+            foreach ($normalized as $key => $value) {
+                $normalized[$key] = $this->restoreJsonShape(
+                    $raw[$key] ?? null,
+                    $value
+                );
+            }
+        }
+
+        return $normalized;
     }
 }
