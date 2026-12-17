@@ -4,7 +4,7 @@
  *
  * start・endのoffsetは取得済み文字列内の位置とする。
  */
-export function replaceListRange(items, start, end, pastedText) {
+export function replaceListRange(items, start, end, pastedText, splitLines = true) {
     if (
         !Array.isArray(items) ||
         !items.every(item => typeof item === 'string') ||
@@ -38,10 +38,9 @@ export function replaceListRange(items, start, end, pastedText) {
     const prefix = items[start.index].slice(0, start.offset);
     const suffix = items[end.index].slice(end.offset);
 
-    // 改行コードをLFに統一し、項目ごとに分割
-    const lines = pastedText
-        .replace(/\r\n?/g, '\n')
-        .split('\n');
+    // 通常の貼り付け・Enterは項目分割、Shift＋Enterは項目内改行。
+    const normalizedText = pastedText.replace(/\r\n?/g, '\n');
+    const lines = splitLines ? normalizedText.split('\n') : [normalizedText];
 
     // 選択範囲より前の文字列を結合
     lines[0] = prefix + lines[0];
@@ -219,7 +218,8 @@ export function prepareListRangeReplacement(
     list,
     selection,
     pastedText,
-    { readEditableText, getTextOffset }
+    { readEditableText, getTextOffset },
+    splitLines = true
 ) {
     const endpoints = getListRangeEndpoints(
         list,
@@ -270,7 +270,8 @@ export function prepareListRangeReplacement(
             index: items.length - 1,
             offset: endOffset
         },
-        pastedText
+        pastedText,
+        splitLines
     );
 
     return {
@@ -281,55 +282,108 @@ export function prepareListRangeReplacement(
 }
 
 /**
- * 共通編集関数を利用する貼り付けハンドラを生成する。
+ * 共通編集関数を利用する範囲編集ハンドラを生成する。
  */
-export function createListPasteHandler({
+export function createListRangeHandlers({
     readEditableText,
     getTextOffset,
     writeItemText,
     setCaret
 }) {
-    return function handleListPaste(
-        list,
-        event,
-        { beforeChange, afterChange }
-    ) {
+    // 複数項目選択やリスト外にまたがる選択を判定する
+    function requiresRangeHandling(list, selection) {
         if (
-            event.defaultPrevented ||
-            !event.cancelable ||
-            !event.clipboardData?.types.includes('text/plain')
+            !selection ||
+            selection.rangeCount !== 1 ||
+            selection.isCollapsed
         ) {
             return false;
         }
 
-        const doc = list.ownerDocument;
-        const selection = doc.getSelection();
+        const range = selection.getRangeAt(0);
 
-        const pastedText =
-            event.clipboardData.getData('text/plain');
-
-        // 変更内容を事前に算出する
-        const plan = prepareListRangeReplacement(
-            list,
-            selection,
-            pastedText,
-            { readEditableText, getTextOffset }
-        );
-
-        if (!plan) {
+        if (!range.intersectsNode(list)) {
             return false;
         }
 
-        const { selectedItems, items, caret } = plan;
+        if (
+            !list.contains(range.startContainer) ||
+            !list.contains(range.endContainer)
+        ) {
+            return true;
+        }
 
-        const first = selectedItems[0];
-        const last = selectedItems[selectedItems.length - 1];
+        if (getListRangeEndpoints(list, selection)) {
+            return true;
+        }
 
-        // 個別の装飾や識別子を持つ構造は
-        // 現段階では独自処理の対象外とする
-        const hasUnsupportedAttributes =
-            selectedItems.some(item =>
-                item.hasAttribute('id') ||
+        const selectedItems = Array.from(list.children)
+            .filter(item =>
+                range.intersectsNode(item)
+            );
+
+        return selectedItems.length > 1;
+    }
+
+    // 危険な操作をDOM変更なしで抑止する
+    function preventUnsafeChange(event, reason) {
+        event.preventDefault();
+
+        console.warn(
+            'リスト範囲編集を中止しました:',
+            reason
+        );
+
+        return true;
+    }
+
+    // 貼り付け・削除・文字入力の共通処理
+    function executeReplacement(
+        list,
+        event,
+        pastedText,
+        selection,
+        { beforeChange, afterChange },
+        splitLines = true
+    ) {
+        const doc = list.ownerDocument;
+
+        let plan;
+        let fragment;
+        let newItems;
+        let range;
+
+        try {
+            plan = prepareListRangeReplacement(
+                list,
+                selection,
+                pastedText,
+                { readEditableText, getTextOffset },
+                splitLines
+            );
+
+            if (!plan) {
+                return preventUnsafeChange(
+                    event,
+                    '選択範囲または文字位置を確定できません'
+                );
+            }
+
+            const { selectedItems, items } = plan;
+
+            const first = selectedItems[0];
+            const last =
+                selectedItems[selectedItems.length - 1];
+
+            // 個別属性や装飾の消失を防止する
+            const unsupported = selectedItems.some(item =>
+                Array.from(item.attributes).some(attribute =>
+                    ![
+                        'class',
+                        'style',
+                        'data-blur-bound'
+                    ].includes(attribute.name)
+                ) ||
                 Array.from(item.querySelectorAll('*'))
                     .some(element =>
                         Array.from(element.attributes)
@@ -344,65 +398,200 @@ export function createListPasteHandler({
                     )
             );
 
-        if (hasUnsupportedAttributes) {
-            return false;
+            if (unsupported) {
+                return preventUnsafeChange(
+                    event,
+                    '未対応の属性または装飾があります'
+                );
+            }
+
+            // 項目ごとに異なる装飾は現段階では対象外
+            const differentStyles = selectedItems.some(item =>
+                item.className !== first.className ||
+                item.style.cssText !== first.style.cssText
+            );
+
+            if (differentStyles) {
+                return preventUnsafeChange(
+                    event,
+                    '項目ごとに異なる装飾があります'
+                );
+            }
+
+            // 元のDOMを変更する前に復元用DOMを準備する
+            fragment = doc.createDocumentFragment();
+
+            newItems = items.map(text => {
+                const item = first.cloneNode(false);
+
+                item.removeAttribute('data-blur-bound');
+
+                writeItemText(item, text);
+                fragment.appendChild(item);
+
+                return item;
+            });
+
+            const valid = newItems.every((item, index) =>
+                readEditableText(item) === items[index]
+            );
+
+            if (!valid) {
+                return preventUnsafeChange(
+                    event,
+                    '復元文字列が期待値と一致しません'
+                );
+            }
+
+            range = doc.createRange();
+
+            range.setStartBefore(first);
+            range.setEndAfter(last);
+
+        } catch (error) {
+            return preventUnsafeChange(
+                event,
+                error.message
+            );
         }
 
-        // 元のDOMを変更する前に新しい項目を生成する
-        const fragment = doc.createDocumentFragment();
-
-        const newItems = items.map((text, index) => {
-            const template =
-                index > 0 && index === items.length - 1
-                    ? last
-                    : first;
-
-            const item = template.cloneNode(false);
-
-            item.removeAttribute('data-blur-bound');
-
-            writeItemText(item, text);
-            fragment.appendChild(item);
-
-            return item;
-        });
-
-        // 復元した文字列が期待値と一致するか確認する
-        const valid = newItems.every((item, index) =>
-            readEditableText(item) === items[index]
-        );
-
-        if (!valid) {
-            return false;
-        }
-
-        const range = doc.createRange();
-
-        range.setStartBefore(first);
-        range.setEndAfter(last);
-
-        // 独自処理が可能な場合のみ標準処理を止める
+        // 変更内容が確定してから標準処理を停止
         event.preventDefault();
 
         beforeChange();
 
-        // 選択された項目を新しい項目に置き換える
-        range.deleteContents();
-        range.insertNode(fragment);
-
-        list.removeAttribute('data-legacy-empty-list');
-
         try {
-            // カーソル位置を復元する
-            setCaret(
-                newItems[caret.index],
-                caret.offset
+            range.deleteContents();
+            range.insertNode(fragment);
+
+            list.removeAttribute(
+                'data-legacy-empty-list'
             );
+
+            const restored = setCaret(
+                newItems[plan.caret.index],
+                plan.caret.offset
+            );
+
+            if (restored === false) {
+                console.warn(
+                    'リストのカーソル復元に失敗しました'
+                );
+            }
+
         } finally {
-            // DOM変更後は共通変更通知を実行する
+            // カーソル復元失敗時にも変更を通知する
             afterChange();
         }
 
         return true;
+    }
+
+    // 貼り付け処理
+    function handleListPaste(list, event, callbacks) {
+        if (
+            event.defaultPrevented ||
+            !event.cancelable
+        ) {
+            return false;
+        }
+
+        const selection = list.ownerDocument.getSelection();
+
+        if (!requiresRangeHandling(list, selection)) {
+            return false;
+        }
+
+        if (
+            !event.clipboardData?.types.includes('text/plain')
+        ) {
+            return preventUnsafeChange(
+                event,
+                'プレーンテキストを取得できません'
+            );
+        }
+
+        return executeReplacement(
+            list,
+            event,
+            event.clipboardData.getData('text/plain'),
+            selection,
+            callbacks
+        );
+    }
+
+    // 複数項目の削除・文字入力による置換
+    function handleListBeforeInput(list, event, callbacks) {
+        if (
+            event.defaultPrevented ||
+            !event.cancelable ||
+            event.isComposing
+        ) {
+            return false;
+        }
+
+        const selection = list.ownerDocument.getSelection();
+
+        if (!requiresRangeHandling(list, selection)) {
+            return false;
+        }
+
+        let text;
+        let splitLines = true;
+
+        switch (event.inputType) {
+            case 'deleteContentBackward':
+            case 'deleteContentForward':
+            case 'deleteContent':
+            case 'deleteByCut':
+                text = '';
+                break;
+
+            case 'insertParagraph':
+                text = '\n';
+                break;
+
+            case 'insertLineBreak':
+                text = '\n';
+                splitLines = false;
+                break;
+
+            case 'insertText':
+                if (typeof event.data !== 'string') {
+                    return preventUnsafeChange(
+                        event,
+                        '入力文字列を取得できません'
+                    );
+                }
+
+                text = event.data;
+                break;
+
+            default:
+                return false;
+        }
+
+        return executeReplacement(
+            list,
+            event,
+            text,
+            selection,
+            callbacks,
+            splitLines
+        );
+    }
+
+    return {
+        handleListPaste,
+        handleListBeforeInput
     };
+}
+
+/**
+ * 従来の貼り付けハンドラ生成関数との互換性を維持する。
+ */
+export function createListPasteHandler(dependencies) {
+    return createListRangeHandlers(
+        dependencies
+    ).handleListPaste;
 }
