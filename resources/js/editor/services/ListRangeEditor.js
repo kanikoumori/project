@@ -337,6 +337,126 @@ export function createListRangeHandlers({
         return true;
     }
 
+    // 単一項目（選択範囲・カーソル位置）の貼り付け計画を作る。
+    // 既存の複数項目選択用関数の契約は変更しない。
+    function prepareSingleListPasteReplacement(list, selection, pastedText) {
+        if (list?.tagName !== 'UL' ||
+            !selection || selection.rangeCount !== 1) {
+            return null;
+        }
+
+        const range = selection.getRangeAt(0);
+        const nodes = Array.from(list.childNodes);
+        if (!nodes.every(node =>
+            (node.nodeType === 3 && /^[ \t\r\n]*$/.test(node.nodeValue)) ||
+            (node.nodeType === 1 && node.tagName === 'LI')
+        )) {
+            return null;
+        }
+
+        const getEndpoint = (container, offset, isStart) => {
+            if (container === list) {
+                // UL境界を端点とする単一項目選択にも対応する。
+                // 複数項目の間にある曖昧なカーソルは拒否する。
+                if (range.collapsed) {
+                    if (list.children.length !== 1) return null;
+                    const item = list.firstElementChild;
+                    return {
+                        item, container: item,
+                        offset: offset <= nodes.indexOf(item)
+                            ? 0 : item.childNodes.length
+                    };
+                }
+
+                const candidates = isStart
+                    ? nodes.slice(offset)
+                    : nodes.slice(0, offset).reverse();
+                const item = candidates.find(node => node.nodeType === 1);
+                return item ? {
+                    item, container: item,
+                    offset: isStart ? 0 : item.childNodes.length
+                } : null;
+            }
+
+            const element = container.nodeType === 1
+                ? container : container.parentElement;
+            const item = element?.closest('li');
+            return item?.parentElement === list
+                ? { item, container, offset } : null;
+        };
+
+        const start = getEndpoint(
+            range.startContainer, range.startOffset, true
+        );
+        const end = getEndpoint(
+            range.endContainer, range.endOffset, false
+        );
+
+        if (!start || !end || start.item !== end.item) return null;
+
+        const item = start.item;
+        // Serializerが扱える既存の文字列用DOMだけを正規化する。
+        const allowedTags = new Set([
+            'BR', 'DIV', 'P', 'SPAN', 'B', 'STRONG', 'I', 'EM',
+            'U', 'S', 'STRIKE', 'FONT', 'A', 'SUB', 'SUP', 'SMALL',
+            'BIG', 'MARK', 'CODE'
+        ]);
+        if (item.hasAttribute('contenteditable') ||
+            Array.from(item.querySelectorAll('*')).some(element =>
+                !allowedTags.has(element.tagName) ||
+                element.hasAttribute('contenteditable')
+            )) {
+            return null;
+        }
+
+        const text = readEditableText(item);
+        const startOffset = getTextOffset(item, start.container, start.offset);
+        const endOffset = getTextOffset(item, end.container, end.offset);
+
+        if (!Number.isInteger(startOffset) ||
+            !Number.isInteger(endOffset) ||
+            startOffset < 0 || endOffset < startOffset ||
+            endOffset > text.length) {
+            return null;
+        }
+
+        // 既存の複数項目貼り付けと同じく改行で項目を分割する。
+        // 空行・先頭末尾空白・連続空白は削除しない。
+        const items = pastedText.replace(/\r\n?/g, '\n').split('\n');
+        items[0] = text.slice(0, startOffset) + items[0];
+        const lastIndex = items.length - 1;
+        const caretOffset = items[lastIndex].length;
+        items[lastIndex] += text.slice(endOffset);
+
+        return {
+            selectedItems: [item],
+            items,
+            caret: { index: lastIndex, offset: caretOffset }
+        };
+    }
+
+    // 画像のalt等をブラウザがplain textとして提供する場合も、
+    // 画像だけのHTMLは既存選択を置換しない。
+    function isImageOnlyHtml(list, html) {
+        if (typeof html !== 'string' || !/<img\b/i.test(html)) return false;
+
+        const startMarker = '<!--StartFragment-->';
+        const endMarker = '<!--EndFragment-->';
+        const start = html.indexOf(startMarker);
+        const end = html.indexOf(endMarker);
+        const fragment = start >= 0 && end > start
+            ? html.slice(start + startMarker.length, end)
+            : html;
+
+        // 調査用の非接続template。クリップボードHTMLは編集DOMへ挿入しない。
+        const template = list.ownerDocument.createElement('template');
+        template.innerHTML = fragment;
+        if (!template.content.querySelector('img')) return false;
+        template.content.querySelectorAll('script, style, title, head, template, noscript')
+            .forEach(element => element.remove());
+        return template.content.textContent.trim() === '';
+    }
+
     // 貼り付け・削除・文字入力の共通処理
     function executeReplacement(
         list,
@@ -344,7 +464,8 @@ export function createListRangeHandlers({
         pastedText,
         selection,
         { beforeChange, afterChange },
-        splitLines = true
+        splitLines = true,
+        singleItemPaste = false
     ) {
         const doc = list.ownerDocument;
 
@@ -354,13 +475,15 @@ export function createListRangeHandlers({
         let range;
 
         try {
-            plan = prepareListRangeReplacement(
-                list,
-                selection,
-                pastedText,
-                { readEditableText, getTextOffset },
-                splitLines
-            );
+            plan = singleItemPaste
+                ? prepareSingleListPasteReplacement(list, selection, pastedText)
+                : prepareListRangeReplacement(
+                    list,
+                    selection,
+                    pastedText,
+                    { readEditableText, getTextOffset },
+                    splitLines
+                );
 
             if (!plan) {
                 return preventUnsafeChange(
@@ -384,18 +507,22 @@ export function createListRangeHandlers({
                         'data-blur-bound'
                     ].includes(attribute.name)
                 ) ||
-                Array.from(item.querySelectorAll('*'))
-                    .some(element =>
-                        Array.from(element.attributes)
-                            .some(attribute =>
-                                !(
-                                    element.tagName === 'BR' &&
-                                    attribute.name ===
-                                        'data-editor-placeholder' &&
-                                    attribute.value === 'true'
+                // 単一項目の貼り付けでは保存可能な文字列へ正規化する。
+                // 複数項目編集の装飾保護条件は従来どおり維持する。
+                (!singleItemPaste &&
+                    Array.from(item.querySelectorAll('*'))
+                        .some(element =>
+                            Array.from(element.attributes)
+                                .some(attribute =>
+                                    !(
+                                        element.tagName === 'BR' &&
+                                        attribute.name ===
+                                            'data-editor-placeholder' &&
+                                        attribute.value === 'true'
+                                    )
                                 )
-                            )
-                    )
+                        )
+                )
             );
 
             if (unsupported) {
@@ -498,25 +625,41 @@ export function createListRangeHandlers({
 
         const selection = list.ownerDocument.getSelection();
 
-        if (!requiresRangeHandling(list, selection)) {
-            return false;
+        const clipboard = event.clipboardData;
+        let text;
+        try {
+            if (!clipboard?.types.includes('text/plain')) {
+                return preventUnsafeChange(
+                    event,
+                    'プレーンテキストを取得できません'
+                );
+            }
+
+            text = clipboard.getData('text/plain');
+
+            // 空のデータ・画像だけの貼り付けで選択文字列を削除しない。
+            // テキスト部分の空白そのものは有効な入力として維持する。
+            if (text === '' ||
+                isImageOnlyHtml(list, clipboard.getData('text/html'))) {
+                return preventUnsafeChange(
+                    event,
+                    '貼り付け可能な文字列がありません'
+                );
+            }
+        } catch (error) {
+            return preventUnsafeChange(event, error.message);
         }
 
-        if (
-            !event.clipboardData?.types.includes('text/plain')
-        ) {
-            return preventUnsafeChange(
-                event,
-                'プレーンテキストを取得できません'
-            );
-        }
+        const multiItemRange = requiresRangeHandling(list, selection);
 
         return executeReplacement(
             list,
             event,
-            event.clipboardData.getData('text/plain'),
+            text,
             selection,
-            callbacks
+            callbacks,
+            true,
+            !multiItemRange
         );
     }
 
