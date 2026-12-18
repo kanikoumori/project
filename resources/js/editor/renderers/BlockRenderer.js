@@ -1,5 +1,7 @@
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
 import { ContainerBlock } from '../blocks/ContainerBlock.js';
+import { writeItemText } from '../services/ListEditableUtils.js';
+import { applyButtonSize, normalizeButtonSizeMode } from '../services/ButtonSize.js';
 export class BlockRenderer {
 
     /**
@@ -58,6 +60,13 @@ export class BlockRenderer {
                 heading.textContent = data.content || '';
                 heading.contentEditable = String(editable);
 
+                // 末尾改行を含む見出しを再編集するための補助BR
+                if (editable && heading.textContent.endsWith('\n')) {
+                    const br = document.createElement('br');
+                    br.dataset.editorPlaceholder = 'true';
+                    heading.appendChild(br);
+                }
+
                 wrapper.dataset.tag = tag;
                 wrapper.dataset.color = style.color || '#000000';
                 wrapper.dataset.bold = 'true';
@@ -82,6 +91,13 @@ export class BlockRenderer {
                 text.className = 'editor-text';
                 text.textContent = data.content || '';
                 text.contentEditable = String(editable);
+
+                // 末尾改行を含む文字列を再編集するための補助BR
+                if (editable && text.textContent.endsWith('\n')) {
+                    const br = document.createElement('br');
+                    br.dataset.editorPlaceholder = 'true';
+                    text.appendChild(br);
+                }
 
                 wrapper.dataset.color = style.color || '#000000';
                 wrapper.dataset.fontSize = style.fontSize ?? 16;
@@ -170,6 +186,7 @@ export class BlockRenderer {
                 const list = document.createElement('ul');
 
                 list.className = 'editor-list';
+                list.contentEditable = String(editable);
 
                 const listColor = style.listColor || '#000000';
                 const listStyle = style.listStyle || 'disc';
@@ -195,11 +212,37 @@ export class BlockRenderer {
                 list.style.color = listColor;
                 list.style.fontSize = `${listFontSize}px`;
 
-                (Array.isArray(data.items) ? data.items : []).forEach(item => {
+                const savedItems = Array.isArray(data.items)
+                    ? data.items
+                    : [];
+
+                const isLegacyEmpty = savedItems.length === 0;
+
+                if (editable && isLegacyEmpty) {
+                    list.dataset.legacyEmptyList = 'true';
+                }
+
+                const displayItems = editable && isLegacyEmpty
+                    ? ['']
+                    : savedItems;
+
+                displayItems.forEach(item => {
                     const li = document.createElement('li');
 
-                    li.textContent = item;
-                    li.contentEditable = String(editable);
+                    const text = item == null ? '' : String(item);
+
+                    if (editable) {
+                        writeItemText(li, text);
+                    } else {
+                        li.textContent = text;
+
+                        if (text.endsWith('\n')) {
+                            const br = document.createElement('br');
+                            br.dataset.editorPlaceholder = 'true';
+                            li.appendChild(br);
+                        }
+                    }
+                    li.style.color = listColor;
                     li.style.fontSize = `${listFontSize}px`;
                     li.style.fontWeight = listBold ? '700' : '400';
                     li.style.fontStyle = listItalic ? 'italic' : 'normal';
@@ -220,15 +263,14 @@ export class BlockRenderer {
                 const button = document.createElement('a');
 
                 button.className = 'editor-button';
-                button.textContent = data.label || 'ボタン';
+                button.textContent = typeof data.label === 'string'
+                    ? data.label
+                    : 'ボタン';
 
                 const width = Number(style.buttonWidth) || 150;
                 const height = Number(style.buttonHeight) || 48;
 
                 button.style.display = 'inline-flex';
-                button.style.width = `${width}px`;
-                button.style.height = `${height}px`;
-                button.style.lineHeight = 'normal';
                 button.style.alignItems = 'center';
                 button.style.justifyContent = 'center';
                 button.style.textAlign = 'center';
@@ -250,6 +292,10 @@ export class BlockRenderer {
                 wrapper.dataset.buttonRadius = style.buttonRadius ?? 12;
                 wrapper.dataset.buttonWidth = width;
                 wrapper.dataset.buttonHeight = height;
+                wrapper.dataset.buttonSizeMode =
+                    normalizeButtonSizeMode(style.buttonSizeMode);
+
+                applyButtonSize(wrapper, button);
                 wrapper.dataset.buttonBorderWidth = style.buttonBorderWidth ?? 0;
                 wrapper.dataset.buttonBorderColor = style.buttonBorderColor || '#000000';
                 wrapper.dataset.buttonBorderStyle = style.buttonBorderStyle || 'solid';
@@ -601,6 +647,12 @@ export class BlockRenderer {
                             : (cell || {});
 
                         td.textContent = cellData.text || '';
+                        // 末尾改行を含むセルを再編集するための補助BR
+                        if (editable && td.textContent.endsWith('\n')) {
+                            const br = document.createElement('br');
+                            br.dataset.editorPlaceholder = 'true';
+                            td.appendChild(br);
+                        }
                         td.colSpan = Math.max(1, Number(cellData.colspan) || 1);
                         td.rowSpan = Math.max(1, Number(cellData.rowspan) || 1);
 
@@ -674,6 +726,68 @@ export class BlockRenderer {
                 wrapper.appendChild(container);
 
                 EmbedBlock.updatePreview(wrapper);
+
+                break;
+            }
+
+            // 独立した水平線ブロック
+            case 'divider': {
+                const divider = document.createElement('hr');
+
+                divider.className = 'editor-divider-element';
+
+                wrapper.dataset.dividerStyle =
+                    String(style.dividerStyle ?? 'solid');
+
+                wrapper.dataset.dividerThickness =
+                    String(style.dividerThickness ?? '2');
+
+                wrapper.dataset.dividerColor =
+                    String(style.dividerColor ?? '#000000');
+
+                wrapper.dataset.dividerMargin =
+                    String(style.dividerMargin ?? '10');
+
+                const allowedStyles = [
+                    'solid', 'dashed', 'dotted', 'double'
+                ];
+
+                const lineStyle = allowedStyles.includes(
+                    wrapper.dataset.dividerStyle
+                )
+                    ? wrapper.dataset.dividerStyle
+                    : 'solid';
+
+                const thickness = Number(
+                    wrapper.dataset.dividerThickness
+                );
+
+                const safeThickness =
+                    Number.isFinite(thickness) && thickness > 0
+                        ? Math.min(20, Math.max(1, thickness))
+                        : 2;
+
+                const marginValue = wrapper.dataset.dividerMargin;
+                const margin = Number(marginValue);
+
+                const safeMargin =
+                    marginValue.trim() !== '' &&
+                    Number.isFinite(margin)
+                        ? Math.min(100, Math.max(0, margin))
+                        : 10;
+
+                divider.style.border = 'none';
+                divider.style.borderTopStyle = lineStyle;
+                divider.style.borderTopWidth = `${safeThickness}px`;
+                divider.style.borderTopColor = '#000000';
+                divider.style.borderTopColor =
+                    wrapper.dataset.dividerColor || '#000000';
+
+                divider.style.margin = `${safeMargin}px 0`;
+                divider.style.width = '100%';
+                divider.style.boxSizing = 'border-box';
+
+                wrapper.appendChild(divider);
 
                 break;
             }

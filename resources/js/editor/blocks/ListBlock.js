@@ -1,3 +1,5 @@
+import { writeItemText } from '../services/ListEditableUtils.js';
+
 export class ListBlock{
     static create(){
         const block = document.createElement('div');
@@ -6,18 +8,22 @@ export class ListBlock{
 
         const list = document.createElement('ul');
         list.className = 'editor-list';
+        list.contentEditable = 'true';
         list.style.color = '#000000';
+        list.style.fontSize = '16px';
+        list.style.listStyleType = 'disc';
+        list.style.listStylePosition = 'outside';
 
-        for (let i = 0; i < 3; i++) {
-            const item = document.createElement('li');
+        const item = document.createElement('li');
 
-            item.contentEditable = 'true';
-            item.textContent = 'リスト項目';
-            item.style.color = '#000000';
+        item.style.color = '#000000';
+        item.style.fontSize = '16px';
+        item.style.fontWeight = '400';
+        item.style.fontStyle = 'normal';
 
-            list.appendChild(item);
-        }
+        writeItemText(item, '');
 
+        list.appendChild(item);
         block.appendChild(list);
         block.dataset.type = 'list';
         block.dataset.listStyle = 'disc';
@@ -25,6 +31,6 @@ export class ListBlock{
         block.dataset.listPosition = 'outside';
         block.dataset.listColor = '#000000';
 
-       return block;
+        return block;
     }
 }

@@ -1,3 +1,56 @@
+import { readEditableText } from './readEditableText.js';
+import { normalizeButtonSizeMode } from '../services/ButtonSize.js';
+
+// 保存形式は文字列配列。構造を解釈できない場合は欠落した状態で保存しない。
+const LIST_TEXT_TAGS = new Set([
+    'BR', 'DIV', 'P', 'SPAN', 'B', 'STRONG', 'I', 'EM',
+    'U', 'S', 'STRIKE', 'FONT', 'A', 'SUB', 'SUP', 'SMALL',
+    'BIG', 'MARK', 'CODE'
+]);
+
+function readListItems(block) {
+    const fail = reason => {
+        throw new Error(`リストの保存形式が不正です（${reason}）: ${block.dataset.clientKey ?? ''}`);
+    };
+
+    const lists = [...block.children].filter(el =>
+        el.classList.contains('editor-list')
+    );
+    if (lists.length !== 1 || lists[0].tagName !== 'UL') {
+        fail('編集用ULが一意に存在しない');
+    }
+
+    const list = lists[0];
+    const items = [];
+    for (const node of list.childNodes) {
+        // LI間のHTML整形用空白は項目データに含めない。
+        if (node.nodeType === Node.TEXT_NODE && /^[ \t\r\n]*$/.test(node.nodeValue)) {
+            continue;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== 'LI') {
+            fail('UL直下に想定外のノードがある');
+        }
+        if (node.hasAttribute('contenteditable') ||
+            [...node.querySelectorAll('*')].some(el =>
+                !LIST_TEXT_TAGS.has(el.tagName) || el.hasAttribute('contenteditable')
+            )) {
+            fail('LI内に保存形式で表現できない要素がある');
+        }
+        items.push(readEditableText(node));
+    }
+
+    if (items.length === 0) {
+        fail('編集用LIが存在しない');
+    }
+
+    // 旧データの空配列だけは仮の空項目から復元する。
+    if (list.dataset.legacyEmptyList === 'true' &&
+        items.length === 1 && items[0] === '') {
+        return [];
+    }
+    return items;
+}
+
 export class BlockSerializer {
     serialize() {
         const canvas = document.getElementById('canvas');
@@ -61,10 +114,10 @@ export class BlockSerializer {
 
             if (type === 'heading') {
                 const el = block.querySelector('.editor-heading');
-                const content = el?.textContent?.trim();
+                const content = readEditableText(el);
 
                 data.data = {
-                    content: content || '',
+                    content,
                     tag: block.dataset.tag || 'h1',
                     style: {
                         color: block.dataset.color,
@@ -83,10 +136,10 @@ export class BlockSerializer {
 
             if (type === 'text') {
                 const el = block.querySelector('.editor-text');
-                const content = el?.textContent?.trim();
+                const content = readEditableText(el);
 
                 data.data = {
-                    content: content || '',
+                    content,
                     style: {
                         color: block.dataset.color,
                         fontSize: block.dataset.fontSize,
@@ -111,9 +164,7 @@ export class BlockSerializer {
             }
 
             if (type === 'list') {
-                 const items = [...block.querySelectorAll('li')]
-                    .map(li => li.textContent.trim())
-                    .filter(text => text);
+                const items = readListItems(block);
 
                 data.data = {
                     items,
@@ -136,15 +187,18 @@ export class BlockSerializer {
 
             if (type === 'button') {
                 const el = block.querySelector('.editor-button');
-                const content = el?.textContent?.trim();
+                const content = readEditableText(el);
 
                 data.data = {
-                    label: content || '',
+                    label: content,
                     url: block.dataset.url || '',
                     style: {
                         buttonColor: block.dataset.buttonColor,
                         buttonTextColor: block.dataset.buttonTextColor,
                         buttonRadius: block.dataset.buttonRadius,
+                        buttonSizeMode: normalizeButtonSizeMode(
+                            block.dataset.buttonSizeMode
+                        ),
                         buttonWidth: block.dataset.buttonWidth || '150',
                         buttonHeight: block.dataset.buttonHeight || '48',
                         buttonBorderWidth: block.dataset.buttonBorderWidth || '0',
@@ -245,7 +299,7 @@ export class BlockSerializer {
         const rows = table
             ? [...table.querySelectorAll('tr')].map(tr =>
                 [...tr.querySelectorAll('td, th')].map(cell => ({
-                    text: cell.textContent,
+                    text: readEditableText(cell),
 
                     textColor: cell.style.color || '',
 
