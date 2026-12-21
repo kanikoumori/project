@@ -1,3 +1,4 @@
+import { applyButtonSize } from '../services/ButtonSize.js';
 export class ButtonBlock {
     static create() {
         const block = document.createElement('div');
@@ -8,6 +9,7 @@ export class ButtonBlock {
         block.dataset.buttonColor = '#5B9DFF';
         block.dataset.buttonTextColor = '#ffffff';
         block.dataset.buttonRadius = '12';
+        block.dataset.buttonSizeMode = 'auto';
         block.dataset.buttonWidth = '150';
         block.dataset.buttonHeight = '48';
 
@@ -24,9 +26,7 @@ export class ButtonBlock {
         button.style.color = '#ffffff';
         button.style.border = '0px solid #000000';
         button.style.borderRadius = '12px';
-        button.style.width = '150px';
-        button.style.height = '48px';
-        button.style.lineHeight = '48px';
+        applyButtonSize(block, button);
         button.style.boxSizing = 'border-box';
         button.textContent = 'ボタン';
 
