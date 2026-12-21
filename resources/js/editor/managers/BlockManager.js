@@ -8,6 +8,11 @@ import { DividerBlock } from '../blocks/DividerBlock.js';
 import { TableBlock } from '../blocks/TableBlock.js';
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
 import { BlockRenderer } from '../renderers/BlockRenderer.js';
+import { prepareEditableLineBreak } from '../services/prepareEditableLineBreak.js';
+import { handleListKey } from '../services/ListKeyboard.js';
+import { createListRangeHandlers } from '../services/ListRangeEditor.js';
+import { readEditableText } from '../serializers/readEditableText.js';
+import { getTextOffset, writeItemText, setCaret } from '../services/ListEditableUtils.js';
 
 import { BlockSerializer }
     from '../serializers/BlockSerializer.js';
@@ -19,6 +24,10 @@ export class BlockManager {
         this.historyManager = historyManager;
         this.selectionManager = selectionManager;
         this.editor = editor;
+        this.boundLists = new WeakSet();
+        this.listRangeHandlers = createListRangeHandlers({
+            readEditableText, getTextOffset, writeItemText, setCaret
+        });
     }
 
     initialize() {
@@ -170,27 +179,33 @@ export class BlockManager {
             });
 
         }
+        // リストのイベントはUL単位で管理する。
+        const list = this.setupListEditing(block);
 
-                 // テキスト編集終了時
-        block.querySelectorAll('[contenteditable="true"]')
-            .forEach(element => {
+        // 他の編集要素は従来の入力・履歴処理を維持する。
+        block.querySelectorAll('[contenteditable="true"]').forEach(element => {
+            if (element.closest('.block') !== block ||
+                element === list || element.dataset.blurBound === 'true') {
+                return;
+            }
 
-                if (element.dataset.blurBound === 'true') return;
+            element.dataset.blurBound = 'true';
+            const blockType = block.dataset.type;
 
-                element.dataset.blurBound = 'true';
-
-                element.addEventListener('input', () => {
-
-
-                    this.editor.markDirty();
+            if (
+                (blockType === 'text' && element.classList.contains('editor-text')) ||
+                (blockType === 'heading' && element.classList.contains('editor-heading')) ||
+                (blockType === 'table' && element.matches('.editor-table td, .editor-table th'))
+            ) {
+                element.addEventListener('beforeinput', event => {
+                    prepareEditableLineBreak(element, event);
                 });
+            }
 
-                element.addEventListener('blur', () => {
+            element.addEventListener('input', () => this.editor.markDirty());
+            element.addEventListener('blur', () => this.historyManager.save());
+        });
 
-
-                    this.historyManager.save();
-                });
-            });
                     // 入力欄の変更検知
         const formInput = block.querySelector('.editor-input');
 
@@ -209,6 +224,111 @@ export class BlockManager {
                 });
             }
         }
+
+    setupListEditing(block) {
+        if (block.dataset.type !== 'list') return null;
+
+        const list = block.querySelector(':scope > ul.editor-list[contenteditable="true"]');
+        if (!list || list.closest('.block') !== block) return null;
+        if (this.boundLists.has(list)) return list;
+
+        this.boundLists.add(list);
+
+        let changing = false;
+        let composing = false;
+
+        // 履歴の同一状態判定はHistoryManagerに集約する。
+        const saveListHistory = () => this.historyManager.save();
+
+        const callbacks = {
+            beforeChange: () => {
+                saveListHistory();
+                changing = true;
+            },
+            afterChange: () => {
+                try {
+                    saveListHistory();
+                } finally {
+                    this.editor.markDirty();
+                }
+            }
+        };
+
+        const runCustom = handler => {
+            try {
+                return handler();
+            } finally {
+                changing = false;
+            }
+        };
+
+        const belongsToList = event =>
+            event.target.closest?.('.block') === block &&
+            (event.target === list || list.contains(event.target));
+
+        const canHandle = event =>
+            belongsToList(event) && !changing && !composing &&
+            !event.defaultPrevented && event.cancelable &&
+            !event.isComposing && event.keyCode !== 229;
+
+        // 両端が同一の直下LIにある場合だけ単項目処理へ渡す。
+        const getSelectedListItem = () => {
+            const selection = list.ownerDocument.getSelection();
+            if (!selection || selection.rangeCount !== 1) return null;
+
+            const range = selection.getRangeAt(0);
+            const getItem = node => {
+                const element = node.nodeType === Node.ELEMENT_NODE
+                    ? node : node.parentElement;
+                const item = element?.closest('li');
+                return item?.parentElement === list ? item : null;
+            };
+            const start = getItem(range.startContainer);
+            const end = getItem(range.endContainer);
+            return start && start === end ? start : null;
+        };
+
+        list.addEventListener('compositionstart', () => { composing = true; });
+        list.addEventListener('compositionend', () => { composing = false; });
+
+        list.addEventListener('keydown', event => {
+            if (!canHandle(event)) return;
+            const item = getSelectedListItem();
+            if (!item) return;
+            runCustom(() => handleListKey(
+                item, event, callbacks.beforeChange, callbacks.afterChange
+            ));
+        });
+
+        list.addEventListener('paste', event => {
+            if (!canHandle(event)) return;
+            runCustom(() => this.listRangeHandlers.handleListPaste(list, event, callbacks));
+        });
+
+        list.addEventListener('beforeinput', event => {
+            if (!canHandle(event)) return;
+            const handled = runCustom(() =>
+                this.listRangeHandlers.handleListBeforeInput(list, event, callbacks)
+            );
+            if (handled || event.defaultPrevented) return;
+
+            const item = getSelectedListItem();
+            if (item) prepareEditableLineBreak(item, event);
+        });
+
+        list.addEventListener('input', event => {
+            if (!belongsToList(event) || changing) return;
+            list.removeAttribute('data-legacy-empty-list');
+            this.editor.markDirty();
+        });
+
+        list.addEventListener('blur', () => {
+            composing = false;
+            if (!changing) saveListHistory();
+        });
+
+        return list;
+    }
 
     setupToolbar() {
         document.getElementById('add-heading')

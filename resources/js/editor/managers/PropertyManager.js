@@ -1,4 +1,10 @@
+import { readEditableText } from '../serializers/readEditableText.js';
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
+import { applyButtonSize, normalizeButtonSizeMode } from '../services/ButtonSize.js';
+import {
+    prepareEditableLineBreak,
+    restoreEditableText
+} from '../services/prepareEditableLineBreak.js';
 
 export class PropertyManager {
 
@@ -459,6 +465,12 @@ export class PropertyManager {
                 <hr>
 
                 <div class="accordion-title">サイズ設定</div>
+
+                <label>サイズモード</label>
+                <select id="button-size-mode">
+                    <option value="auto">自動サイズ</option>
+                    <option value="fixed">固定サイズ</option>
+                </select>
 
                 <label>幅（px）</label>
                 <input
@@ -1080,12 +1092,28 @@ export class PropertyManager {
 
                 const newHeading = document.createElement(tag);
 
-                newHeading.textContent = oldHeading.textContent;
+                restoreEditableText(
+                    newHeading,
+                    readEditableText(oldHeading)
+                );
                 newHeading.contentEditable = true;
                 newHeading.className = oldHeading.className;
                 newHeading.style.cssText = oldHeading.style.cssText;
 
                 oldHeading.replaceWith(newHeading);
+                newHeading.addEventListener('beforeinput', event => {
+                    prepareEditableLineBreak(newHeading, event);
+                });
+
+                newHeading.addEventListener('input', () => {
+                    this.editor.markDirty();
+                });
+
+                newHeading.addEventListener('blur', () => {
+                    this.historyManager.save();
+                });
+
+                newHeading.dataset.blurBound = 'true';
 
                 block.dataset.tag = tag;
                 this.historyManager.save();
@@ -1484,7 +1512,9 @@ export class PropertyManager {
 
             const color = this.safeColor(e.target.value);
 
-            const items = block.querySelectorAll('li');
+            ul.style.color = color;
+
+            const items = ul.querySelectorAll('li');
 
             items.forEach((li) => {
                 li.style.color = color;
@@ -1509,7 +1539,9 @@ export class PropertyManager {
 
                 e.target.value = fontSize;
 
-                const items = block.querySelectorAll('li');
+                ul.style.fontSize = `${fontSize}px`;
+
+                const items = ul.querySelectorAll('li');
 
                 items.forEach((li) => {
                     li.style.fontSize = `${fontSize}px`;
@@ -1694,56 +1726,182 @@ export class PropertyManager {
                 this.editor.markDirty();
             });
 
+        // サイズモードの設定
+        const modeSelect = document.getElementById('button-size-mode');
+
+        const sizeInputs = [
+            'button-width-number',
+            'button-width-range',
+            'button-height-number',
+            'button-height-range'
+        ].map(id => document.getElementById(id));
+
+        const syncSizeControls = () => {
+            const mode = normalizeButtonSizeMode(
+                block.dataset.buttonSizeMode
+            );
+
+            if (modeSelect) {
+                modeSelect.value = mode;
+            }
+
+            sizeInputs.forEach(input => {
+                if (input) {
+                    input.disabled = mode === 'auto';
+                }
+            });
+        };
+
+        // 自動・固定サイズの切替
+        modeSelect?.addEventListener('change', () => {
+            block.dataset.buttonSizeMode =
+                normalizeButtonSizeMode(modeSelect.value);
+
+            applyButtonSize(block, button);
+            syncSizeControls();
+
+            this.historyManager.save();
+            this.editor.markDirty();
+        });
+
         // 幅・高さの設定
         const bindSizeControl = (
             numberId,
             rangeId,
             datasetName,
-            styleProperty,
             min,
             max
         ) => {
-
             const numberInput = document.getElementById(numberId);
             const rangeInput = document.getElementById(rangeId);
 
             if (!numberInput || !rangeInput) return;
 
-            const update = (value) => {
+            let numberEdited = false;
+            let rangeChanged = false;
 
-                if (value === '') return;
+            const isAuto = () =>
+                normalizeButtonSizeMode(
+                    block.dataset.buttonSizeMode
+                ) === 'auto';
+
+            const syncInputs = (value) => {
+                numberInput.value = value;
+                rangeInput.value = value;
+            };
+
+            const restoreInputs = () => {
+                const fallback =
+                    datasetName === 'buttonWidth' ? '150' : '48';
+
+                const current = block.dataset[datasetName];
+                const size = Number(current);
+
+                syncInputs(
+                    Number.isFinite(size) && size > 0
+                        ? current : fallback
+                );
+            };
+
+            const update = (value) => {
+                if (isAuto()) return false;
+
+                if (String(value).trim() === '') {
+                    return false;
+                }
 
                 let size = Number(value);
 
-                if (!Number.isFinite(size)) return;
+                if (!Number.isFinite(size)) return false;
 
                 size = Math.max(min, Math.min(max, size));
 
-                numberInput.value = size;
-                rangeInput.value = size;
+                const next = String(size);
+                const previous = block.dataset[datasetName];
 
-                button.style[styleProperty] = `${size}px`;
-                block.dataset[datasetName] = String(size);
+                syncInputs(next);
+
+                if (previous === next) return false;
+
+                block.dataset[datasetName] = next;
+
+                applyButtonSize(block, button);
 
                 this.editor.markDirty();
+
+                return true;
             };
 
+            const commitNumber = () => {
+                if (!numberEdited) return;
+
+                numberEdited = false;
+
+                if (isAuto()) {
+                    restoreInputs();
+                    return;
+                }
+
+                const value = numberInput.value;
+
+                if (
+                    value.trim() === '' ||
+                    numberInput.validity.badInput ||
+                    !Number.isFinite(Number(value))
+                ) {
+                    restoreInputs();
+                    return;
+                }
+
+                if (update(value)) {
+                    this.historyManager.save();
+                }
+            };
+
+            // 入力途中では補正・画面反映を行わない。
             numberInput.addEventListener('input', () => {
-                update(numberInput.value);
+                if (!isAuto()) {
+                    numberEdited = true;
+                }
             });
 
+            // Enterで入力を確定する。
+            numberInput.addEventListener('keydown', (event) => {
+                if (
+                    event.key !== 'Enter' ||
+                    event.isComposing ||
+                    event.keyCode === 229
+                ) return;
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                commitNumber();
+            });
+
+            // フォーカス移動でも確定する。
+            // Enterで確定済みの場合は何も行わない。
+            numberInput.addEventListener('blur', commitNumber);
+
+            // スライダーは従来どおり即時反映する。
             rangeInput.addEventListener('input', () => {
-                update(rangeInput.value);
+                numberEdited = false;
+
+                if (update(rangeInput.value)) {
+                    rangeChanged = true;
+                }
             });
 
-            numberInput.addEventListener('change', () => {
-                update(numberInput.value);
-                this.historyManager.save();
-            });
-
+            // スライダー操作の確定時に履歴を保存する。
             rangeInput.addEventListener('change', () => {
-                update(rangeInput.value);
-                this.historyManager.save();
+                const changed = update(rangeInput.value);
+                const shouldSave = rangeChanged || changed;
+
+                rangeChanged = false;
+
+                if (shouldSave && !isAuto()) {
+                    this.historyManager.save();
+                }
             });
         };
 
@@ -1752,7 +1910,6 @@ export class PropertyManager {
             'button-width-number',
             'button-width-range',
             'buttonWidth',
-            'width',
             50,
             500
         );
@@ -1762,10 +1919,13 @@ export class PropertyManager {
             'button-height-number',
             'button-height-range',
             'buttonHeight',
-            'height',
             20,
             200
         );
+
+        // プロパティパネルの初期状態を反映
+        syncSizeControls();
+
     }
 
     bindImageEvents(block) {
@@ -2736,7 +2896,7 @@ bindTableEvents(block) {
                 return {
                     row: cellRow,
                     col: cellCol,
-                    text: cell.textContent,
+                    text: readEditableText(cell),
                     textColor: cell.style.color,
                     backgroundColor: cell.style.backgroundColor,
                     border: cell.style.border,
@@ -2809,7 +2969,10 @@ bindTableEvents(block) {
             cell.colSpan = mainBackup.colspan || 1;
             cell.rowSpan = mainBackup.rowspan || 1;
 
-            cell.textContent = mainBackup.text ?? mainBackup.html ?? '';
+            restoreEditableText(
+                cell,
+                mainBackup.text ?? mainBackup.html ?? ''
+            );
 
             cell.style.color = mainBackup.textColor || '';
             cell.style.backgroundColor = mainBackup.backgroundColor || '';
@@ -2839,6 +3002,11 @@ restoreCells.forEach(saved => {
     newCell.contentEditable = 'true';
 
     // 編集内容を変更として記録
+    newCell.addEventListener('beforeinput', event => {
+        prepareEditableLineBreak(newCell, event);
+    });
+
+    newCell.dataset.blurBound = 'true';
     newCell.addEventListener('input', () => {
         this.editor.markDirty();
     });
@@ -2848,7 +3016,10 @@ restoreCells.forEach(saved => {
         this.historyManager.save();
     });
 
-    newCell.textContent = saved.text ?? saved.html ?? '';
+    restoreEditableText(
+        newCell,
+        saved.text ?? saved.html ?? ''
+    );
 
     newCell.style.color = saved.textColor || '';
     newCell.style.backgroundColor = saved.backgroundColor || '';
@@ -3245,7 +3416,10 @@ const collectNestedMerges = (
 
             cell.colSpan = mainBackup.colspan || 1;
             cell.rowSpan = mainBackup.rowspan || 1;
-            cell.textContent = mainBackup.text ?? mainBackup.html ?? '';
+            restoreEditableText(
+                cell,
+                mainBackup.text ?? mainBackup.html ?? ''
+            );
 
             cell.style.color = mainBackup.textColor || '';
             cell.style.backgroundColor = mainBackup.backgroundColor || '';
@@ -3267,7 +3441,10 @@ const collectNestedMerges = (
                 const newCell = document.createElement('td');
 
                 newCell.contentEditable = 'true';
-                newCell.textContent = saved.text ?? saved.html ?? '';
+                restoreEditableText(
+                    newCell,
+                    saved.text ?? saved.html ?? ''
+                );
 
                 newCell.style.color = saved.textColor || '';
                 newCell.style.backgroundColor = saved.backgroundColor || '';
@@ -3281,6 +3458,11 @@ const collectNestedMerges = (
                     newCell.dataset.mergedCells = saved.mergedCells;
                     mergeQueue.push(newCell);
                 }
+                newCell.addEventListener('beforeinput', event => {
+                    prepareEditableLineBreak(newCell, event);
+                });
+
+                newCell.dataset.blurBound = 'true';
 
                 newCell.addEventListener('input', () => {
                     this.editor.markDirty();
@@ -3351,7 +3533,7 @@ const collectNestedMerges = (
                     if (oldCell) {
 
                         // 文字内容を引き継ぐ
-                        td.textContent = oldCell.textContent;
+                        restoreEditableText(td, readEditableText(oldCell));
 
                         // セルごとの設定を引き継ぐ
                         td.style.color = oldCell.style.color;
@@ -3364,6 +3546,11 @@ const collectNestedMerges = (
                     }
 
                     // 編集内容を変更として記録
+                    td.addEventListener('beforeinput', event => {
+                        prepareEditableLineBreak(td, event);
+                    });
+
+                    td.dataset.blurBound = 'true';
                     td.addEventListener('input', () => {
                         this.editor.markDirty();
                     });
@@ -3483,7 +3670,7 @@ const collectNestedMerges = (
                 return {
                     row: position.row,
                     col: position.col,
-                    text: cell.textContent,
+                    text: readEditableText(cell),
                     textColor: cell.style.color,
                     backgroundColor: cell.style.backgroundColor,
                     border: cell.style.border,
