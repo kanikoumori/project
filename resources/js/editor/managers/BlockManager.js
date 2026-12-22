@@ -13,6 +13,7 @@ import { handleListKey } from '../services/ListKeyboard.js';
 import { createListRangeHandlers } from '../services/ListRangeEditor.js';
 import { readEditableText } from '../serializers/readEditableText.js';
 import { getTextOffset, writeItemText, setCaret } from '../services/ListEditableUtils.js';
+import { canAddBlock, MAX_PAGE_BLOCKS } from '../services/BlockLimits.js';
 
 import { BlockSerializer }
     from '../serializers/BlockSerializer.js';
@@ -370,8 +371,17 @@ export class BlockManager {
         }
     }
 
+    // 新規追加だけを制限し、既存データ・履歴の復元は妨げない。
+    canAddNewBlock() {
+        if (canAddBlock(this.canvas)) return true;
+        alert(`1ページのブロックは最大${MAX_PAGE_BLOCKS}個です。`);
+        return false;
+    }
+
     // ------キャンバス内の追加表示------
     addHeading() {
+        if (!this.canAddNewBlock()) return;
+
         const block = HeadingBlock.create();
         this.setupBlock(block);
         this.appendBlock(block);
@@ -388,6 +398,8 @@ export class BlockManager {
 
     // 新しいコンテナを追加
     addContainer() {
+        if (!this.canAddNewBlock()) return;
+
         const block = BlockRenderer.create(
             {
                 type: 'container',
@@ -418,6 +430,8 @@ export class BlockManager {
 
 
     addText() {
+        if (!this.canAddNewBlock()) return;
+
         const block = TextBlock.create();
 
         this.setupBlock(block);
@@ -429,6 +443,8 @@ export class BlockManager {
     }
 
     addList() {
+        if (!this.canAddNewBlock()) return;
+
         const block = ListBlock.create();
 
         this.setupBlock(block);
@@ -440,6 +456,8 @@ export class BlockManager {
     }
 
     addButton() {
+        if (!this.canAddNewBlock()) return;
+
         const block = ButtonBlock.create();
 
         this.setupBlock(block);
@@ -451,6 +469,8 @@ export class BlockManager {
     }
 
     addImage() {
+        if (!this.canAddNewBlock()) return;
+
         const block = ImageBlock.create();
 
         this.setupBlock(block);
@@ -461,6 +481,8 @@ export class BlockManager {
         this.editor.markDirty();
     }
     addForm() {
+        if (!this.canAddNewBlock()) return;
+
         const block = FormBlock.create();
 
         this.setupBlock(block);
@@ -471,6 +493,8 @@ export class BlockManager {
         this.editor.markDirty();
     }
     addEmbed() {
+        if (!this.canAddNewBlock()) return;
+
         const block = EmbedBlock.create();
 
         this.setupBlock(block);
@@ -481,6 +505,8 @@ export class BlockManager {
     }
 
     addDivider() {
+        if (!this.canAddNewBlock()) return;
+
         const block = DividerBlock.create();
 
         this.setupBlock(block);
@@ -491,6 +517,8 @@ export class BlockManager {
         this.editor.markDirty();
     }
     addTable() {
+        if (!this.canAddNewBlock()) return;
+
         const block = TableBlock.create();
 
         this.setupBlock(block);
