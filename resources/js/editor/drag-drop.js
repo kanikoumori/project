@@ -1,5 +1,6 @@
 
 import Sortable from 'sortablejs';
+import { canMoveBlock } from './services/BlockLimits.js';
 
 export class DragDrop {
     constructor(historyManager, editor) {
@@ -33,13 +34,10 @@ export class DragDrop {
 
             disabled: this.disabled,
 
-            // コンテナを自分自身や子孫の中へ移動させない
+            // 自己・子孫への循環と、移動サブツリーの階層超過を拒否する。
             onMove: (event) => {
-                if (event.dragged.contains(event.to)) {
-                    return false;
-                }
-
-                return true;
+                const canvas = document.getElementById('canvas');
+                return canMoveBlock(canvas, event.dragged, event.to);
             },
 
             onEnd: (event) => {
