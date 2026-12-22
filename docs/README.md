@@ -1,6 +1,7 @@
 # Saiton 開発ドキュメント
 
-基準日：2026-11-30｜配布版 v1.0｜開発体制：PG①・PG②・テスト担当
+基準日：2026-11-30｜配布版 v1.0
+開発体制更新：2026-12-22｜PL・PG①〜④（5名体制）。現担当は [引き継ぎ計画](handover.md)・[WBS-R01決議](decision-register.md#wbs-r01-担当再編2026-12-22) を参照。
 
 このディレクトリは卒業研究CMS Saitonの要件・設計・運用・開発管理資料の入口です。確定要件と実装前レビュー案を区別します。コードの実装状況は [project-status.md](project-status.md)、未承認事項は [decision-register.md](decision-register.md) を確認してください。
 
@@ -14,7 +15,7 @@
 
 ## 資料一覧
 
-| 分類 | 資料 | 主な管理担当（案） |
+| 分類 | 資料 | 主な管理担当（旧配布案。現担当は引き継ぎ計画参照） |
 |---|---|---|
 | 要件 | [requirements.md](requirements.md) | 全員承認 |
 | 意思決定 | [decision-register.md](decision-register.md) | 全員承認・テスト担当記録 |
@@ -42,9 +43,11 @@
 ## 担当別の必読資料
 
 - 全員：要件、引き継ぎ、WBS、決定事項、Git・コーディング規約。
-- PG①：JSON、UI、API、API利用ガイド、関連テスト。
+- PL：全体管理・Git運用・決議・進捗資料。
+- PG①：PR #107関連のJSON・API・関連テスト、QA移行準備用の要件・WBS・テスト計画。
 - PG②：DB、API、公開処理、UI、デプロイ、関連テスト。
-- テスト担当：要件、WBS、進捗、テスト計画、管理台帳。
+- PG③：管理画面UI、API、API利用ガイド、関連テスト。
+- PG④：エディタのJSON、UI、API、API利用ガイド、関連テスト。
 
 ## 更新ルール
 
