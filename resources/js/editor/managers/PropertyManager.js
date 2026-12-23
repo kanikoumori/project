@@ -981,6 +981,10 @@ export class PropertyManager {
                 break;
 
 
+            case 'container':
+                this.showContainerSettings(block);
+                break;
+
             // ここから下は元のまま
             default:
                 this.elementPanel.innerHTML = `
@@ -991,6 +995,100 @@ export class PropertyManager {
 // ↑↑↑switch block関数↑↑↑
 
 // ↓↓↓bindEvents関数↓↓↓
+    // 現行の direction / gap だけを扱い、保存形式は変更しない。
+    showContainerSettings(block) {
+        const direction = block.dataset.direction === 'row' ? 'row' : 'column';
+        const rawGap = Number(block.dataset.gap);
+        const gap = Number.isFinite(rawGap) && rawGap >= 0 && rawGap <= 200
+            ? rawGap
+            : 16;
+
+        this.elementPanel.innerHTML = `
+            <div class="accordion-title">コンテナ設定</div>
+            <label for="container-direction">配置方向</label>
+            <select id="container-direction">
+                <option value="column" ${direction === 'column' ? 'selected' : ''}>縦</option>
+                <option value="row" ${direction === 'row' ? 'selected' : ''}>横</option>
+            </select>
+            <label for="container-gap">ブロック間隔（px）</label>
+            <input type="number" id="container-gap" min="0" max="200"
+                step="any" value="${gap}">
+        `;
+
+        const directionInput = this.elementPanel.querySelector('#container-direction');
+        const gapInput = this.elementPanel.querySelector('#container-gap');
+
+        // 入れ子のコンテナに誤って反映しない。
+        const getContent = () => {
+            const contents = [...block.children].filter(child =>
+                child.classList.contains('container-content')
+            );
+            return contents.length === 1 ? contents[0] : null;
+        };
+
+        const canEdit = input =>
+            block.isConnected &&
+            block.classList.contains('selected') &&
+            this.elementPanel.contains(input) &&
+            !this.historyManager.isRestoring;
+
+        const apply = (key, value, cssKey, cssValue, input, previous) => {
+            const content = getContent();
+            if (!content || value === previous) {
+                input.value = previous;
+                return;
+            }
+
+            const previousDataset = block.dataset[key];
+            const previousStyle = content.style[cssKey];
+            block.dataset[key] = value;
+            content.style[cssKey] = cssValue;
+
+            try {
+                this.historyManager.save();
+            } catch (error) {
+                // スナップショット取得に失敗した変更は確定しない。
+                if (previousDataset === undefined) {
+                    delete block.dataset[key];
+                } else {
+                    block.dataset[key] = previousDataset;
+                }
+                content.style[cssKey] = previousStyle;
+                input.value = previous;
+                throw error;
+            }
+            this.editor.markDirty();
+            input.value = value;
+        };
+
+        directionInput.addEventListener('change', () => {
+            if (!canEdit(directionInput)) return;
+            const previous = block.dataset.direction === 'row' ? 'row' : 'column';
+            const value = directionInput.value;
+
+            if (value !== 'column' && value !== 'row') {
+                directionInput.value = previous;
+                return;
+            }
+            apply('direction', value, 'flexDirection', value, directionInput, previous);
+        });
+
+        gapInput.addEventListener('change', () => {
+            if (!canEdit(gapInput)) return;
+            const raw = Number(block.dataset.gap);
+            const previous = String(Number.isFinite(raw) && raw >= 0 && raw <= 200
+                ? raw : 16);
+            const value = gapInput.valueAsNumber;
+
+            if (!gapInput.validity.valid || !Number.isFinite(value) ||
+                value < 0 || value > 200) {
+                gapInput.value = previous;
+                return;
+            }
+            apply('gap', String(value), 'gap', `${value}px`, gapInput, previous);
+        });
+    }
+
     bindHeadingEvents(block) {
 
         document
