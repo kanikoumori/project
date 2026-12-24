@@ -155,55 +155,94 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
 
+        let isSubmitting = false;
+        const submitButton = form.querySelector('button[type="submit"]');
+
         form.addEventListener('submit', async function(event) {
-
-
             event.preventDefault();
+
+            if (isSubmitting) {
+                return;
+            }
+
+            isSubmitting = true;
+
+            if (submitButton) {
+                submitButton.disabled = true;
+            }
 
             const title = document.getElementById('title').value;
             const description = document.getElementById('description').value;
             const slug = document.getElementById('slug').value;
 
-            const response = await fetch('/sites', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN':
-                        document.querySelector('meta[name="csrf-token"]').content,
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
-                    title,
-                    description,
-                    slug
-                })
-            });
+            try {
+                const response = await fetch('/sites', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN':
+                            document.querySelector('meta[name="csrf-token"]').content,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        title,
+                        description,
+                        slug
+                    })
+                });
 
-            if (!response.ok) {
+                if (response.status === 422) {
+                    let errorData = null;
 
-                const errorData = await response.json();
+                    try {
+                        errorData = await response.json();
+                    } catch (parseError) {
+                        console.warn('入力エラー応答のJSONを解析できませんでした。', parseError);
+                    }
 
+                    let message = '入力内容を確認してください。';
 
-                let message = 'サイトの作成に失敗しました';
+                    if (errorData && errorData.errors) {
+                        message = Object.values(errorData.errors)
+                            .flat()
+                            .join('\n');
+                    }
 
-                if (errorData.errors) {
-                    message = Object.values(errorData.errors)
-                        .flat()
-                        .join('\n');
+                    errorMessage.textContent = `✖ ${message}`;
+                    errorMessage.classList.remove('hidden');
+
+                    isSubmitting = false;
+
+                    if (submitButton) {
+                        submitButton.disabled = false;
+                    }
+
+                    return;
                 }
 
-                const errorMessage = document.getElementById('errorMessage');
+                if (!response.ok) {
+                    errorMessage.textContent =
+                        'サイトが作成されたか確認できません。サイト一覧を確認してください。重複作成を防ぐため、この画面からの再送信はできません。';
+                    errorMessage.classList.remove('hidden');
+                    return;
+                }
 
-                errorMessage.textContent = `✖ ${message}`;
+                const site = await response.json();
+
+                if (!site || !Number.isSafeInteger(site.id) || site.id <= 0) {
+                    throw new Error('作成結果に有効なサイトIDがありません。');
+                }
+
+                window.location.href = `/dashboard/sites/${site.id}/pages`;
+
+            } catch (error) {
+                console.error('サイト作成結果を確認できませんでした。', error);
+
+                errorMessage.textContent =
+                    'サイトが作成されたか確認できません。サイト一覧を確認してください。重複作成を防ぐため、この画面からの再送信はできません。';
                 errorMessage.classList.remove('hidden');
-
-                return;
             }
-
-            const site = await response.json();
-
-            window.location.href = `/dashboard/sites/${site.id}/pages`;         
-      });
+        });
     
     }
 
