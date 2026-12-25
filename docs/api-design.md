@@ -54,7 +54,7 @@ P-01/P-03 object例（P-02/P-04も最低限この基本フィールドを返し�
 ```json
 {"id":101,"site_id":123,"title":"トップページ","slug":"home","sort_order":0,"is_home":true,"revision":8,"publication":{"status":"published","published_slug":"home","public_url":"/s/123/home","source_revision":5,"has_unpublished_changes":true}}
 ```
-publication.status=never_published/published/unpublished。非公開時public_url=null、公開履歴があればsource_revision等保持。P-02 `{"title":"お問い合わせ","slug":"contact"}`、revision=0、sort_order=最大+1、最初のページだけis_home=true。P-04 `{"revision":8,"title":"企業概要","slug":"company"}` → revision=9。sort_orderの変更はトップを変更しない。P-05 `{"revision":8}` → `{"success":true,"deleted_page_id":101,"home_page_id":102}`（残存なしnull）。公開中削除409、停止後に削除。トップ昇格時は対象revision+1。slugは同一サイト内一意、許可文字の詳細はレビュー（英数字・ハイフン等の安全なslugを推奨）。is_home/status/site_idの直接更新は禁止。
+publication.status=never_published/published/unpublished。非公開時public_url=null、公開履歴があればsource_revision等保持。P-02 `{"title":"お問い合わせ","slug":"contact"}`、revision=0、sort_order=最大+1、最初のページだけis_home=true。P-04 `{"revision":8,"title":"企業概要","slug":"company"}` → revision=9。sort_orderの変更はトップを変更しない。P-05 `{"revision":8}` → `{"success":true,"deleted_page_id":101,"home_page_id":102}`（残存なしnull）。公開中削除409、停止後に削除。トップ昇格時は昇格先ページのrevision+1。slugは同一サイト内一意、許可文字の詳細はレビュー（英数字・ハイフン等の安全なslugを推奨）。is_home/status/site_idの直接更新は禁止。
 
 ## 3.1 P2-05 API契約追加決議（2026-12-21）
 
@@ -137,18 +137,70 @@ revision競合は上限判定に優先する。
 - 通常DBへの変更なし。
 
 
-### ページ削除 P-05
+### ページ削除 P-05 実装詳細（2026-12-25）
 
-- リクエストにrevisionを指定する。
+- DELETE /pages/{page}、JSON本文を使用する。
+- revisionは必須のJSON整数。0〜9007199254740991。
+- revisionの欠落、null、数値文字列、Boolean、浮動小数、配列、範囲外の値、不正JSON、JSONルート配列は422とする。
+- 認証、所有者認可、CSRF検証を適用する。
+- サイト、関連ページの順に排他ロックし、認可、TOP整合性、revisionを再確認する。
 - HTTP 200の成功レスポンスはsuccess、deleted_page_id、home_page_idの基本3項目。
-- deleted_page_idは削除要求IDとの一致を確認する。
+- successはBoolean型のtrue、deleted_page_idは削除要求IDとの一致を確認する。
 - home_page_idは安全な正整数またはnull。
-- 削除後にページが存在しない場合はhome_page_id=null。
-- 成功後にページ一覧を再取得する。
-- 公開中ページの削除は禁止する。
-- revision競合と上限到達を区別する。
-- エラーコード詳細と競合判定順序は既存共通契約との整合を確認する。
-- 結果不明時の自動再試行は禁止する。
+- IDはJSON整数で、1〜9007199254740991の範囲とする。
+- 非TOPページの削除では既存TOPを維持する。
+- 最後のページを削除した場合はhome_page_id=null。
+- TOPページ削除時は残存ページのうち作成日時が最も古いページを昇格する。同一日時の場合はID昇順、作成日時nullは末尾とする。
+- TOP昇格先のrevisionを1増加する。sort_orderは変更しない。
+- 公開中ページの削除は禁止する。公開停止後に削除可能。
+- 昇格先が公開中の場合も、その公開snapshotは変更しない。
+- 削除対象のblocks、page_histories、page_publicationsは関連削除対象。
+- フォーム回答は保持し、削除対象を参照するpage_idをnullとする。
+- 削除とTOP昇格は同一トランザクションで実行する。内部処理失敗時はロールバックする。
+- 成功後にP-01でページ一覧を再取得する。
+
+リクエスト例：
+
+`{"revision":8}`
+
+正常レスポンス例：
+
+`{"success":true,"deleted_page_id":101,"home_page_id":102}`
+
+最後のページの削除例：
+
+`{"success":true,"deleted_page_id":101,"home_page_id":null}`
+
+エラー処理：
+
+| HTTP | コード | 条件 |
+| --- | --- | --- |
+| 401 | UNAUTHENTICATED | 未認証 |
+| 403 | FORBIDDEN | 認可失敗 |
+| 404 | NOT_FOUND | 対象不存在 |
+| 409 | REVISION_CONFLICT | 削除対象のrevision不一致 |
+| 409 | REVISION_LIMIT_REACHED | 削除対象または昇格先のrevision上限 |
+| 409 | PAGE_IS_PUBLISHED | 公開中ページ |
+| 419 | CSRF_TOKEN_MISMATCH | CSRFエラー |
+| 422 | VALIDATION_ERROR | JSONまたは入力値不正 |
+| 500 | INTERNAL_SERVER_ERROR | 内部処理または整合性異常 |
+
+- エラーはsuccess=false、code、messageを基本とする。422はerrorsも返す。
+- TOP整合性などの事前検証後、revision競合、削除対象の上限、公開中判定、昇格先の上限の順に確認する。
+- REVISION_CONFLICTとREVISION_LIMIT_REACHEDにはcurrent_revisionを含める。
+- 昇格先のrevision上限エラーには、そのpage_idとcurrent_revisionを含める。
+- revision競合時は一覧を再取得し、利用者の確認なしにrevisionだけ変更して再送信しない。
+- 通信例外、タイムアウト、5xx、成功レスポンスの欠落・型不正など、結果不明時の自動再試行は禁止する。
+
+技術検証結果：
+
+- SQLite新規・既存回帰テスト合計：111/111 PASS。
+- PostgreSQL実行検証：31/31 PASS。
+- 独立したDB保全性確認：テーブル16/16、シーケンス11/11 PASS。
+- 外側トランザクションのロールバック確認済み。
+- 検証Runner：P2-05-STEP9-PG-v0.1.1。
+- 実装コミット：94d7666b251c012ae35c111275de6388ca8d1f7f。
+- 担当ブランチへPush済み。正式統合・正式完了承認は別途管理する。
 
 ### 公開情報
 
@@ -206,7 +258,7 @@ revision契約との整合確認を先行する。
 - TOP変更独立サービス：実装・検証済み。正式API接続は未完了。
 - P-01/P-03の公開情報取得：実装・独立検証済み。
 - P-04：実装・独立検証済み。
-- P-05：後続工程。
+- P-05：実装・独立検証済み。SQLite合計111/111、PostgreSQL31/31 PASS。提供コミット：94d7666b251c012ae35c111275de6388ca8d1f7f。
 - 現時点のP-02レスポンスはpublicationの提供を保証しない。
 - P-01/P-03の公開情報は担当ブランチから提供可能。正式統合は未実施。
 - ADD-D05の未確定409コードについては調査を継続する。
