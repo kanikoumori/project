@@ -116,17 +116,130 @@ class PageController extends Controller
     public function update(Request $request, Page $page)
     {
         $this->authorize('update', $page);
-        $validated = $request->validate([
-            'title' => ['sometimes', 'string', 'max:255'],
-            'slug' => ['sometimes','string','max:255',Rule::unique('pages', 'slug')->where(fn ($query) =>$query->where('site_id', $page->site_id))->ignore($page->id),], 
-            'sort_order' => ['sometimes', 'integer'],
-            'is_home' => ['sometimes', 'boolean'],
-            'status' => ['sometimes', 'string', 'max:50'],
-        ]);
 
-        $page->update($validated);
+        $raw = json_decode($request->getContent());
 
-        return response()->json($page);
+        if (!$request->isJson() || !is_object($raw)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'request' => ['A JSON object is required.'],
+            ]);
+        }
+
+        $errors = [];
+
+        if (!is_int($raw->revision ?? null)) {
+            $errors['revision'] = ['An integer revision is required.'];
+        }
+
+        foreach (['is_home', 'status', 'site_id'] as $field) {
+            if (property_exists($raw, $field)) {
+                $errors[$field] = ['Direct updates are prohibited.'];
+            }
+        }
+
+        if (
+            property_exists($raw, 'sort_order')
+            && !is_int($raw->sort_order)
+        ) {
+            $errors['sort_order'] = ['An integer is required.'];
+        }
+
+        if ($errors !== []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(
+                $errors
+            );
+        }
+
+        $validated = \Illuminate\Support\Facades\Validator::make(
+            $request->json()->all(),
+            [
+                'revision' => [
+                    'required',
+                    'integer',
+                    'min:0',
+                    'max:9007199254740991',
+                ],
+                'title' => [
+                    'sometimes', 'required', 'string', 'max:255',
+                ],
+                'slug' => [
+                    'sometimes', 'required', 'string', 'max:255',
+                ],
+                'sort_order' => [
+                    'sometimes',
+                    'required',
+                    'integer',
+                    'min:-2147483648',
+                    'max:2147483647',
+                ],
+            ]
+        )->validate();
+
+        return \Illuminate\Support\Facades\DB::transaction(
+            function () use ($page, $validated) {
+                $site = Site::query()
+                    ->whereKey($page->site_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $this->authorize('update', $site);
+
+                $locked = $site->pages()
+                    ->whereKey($page->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $this->authorize('update', $locked);
+
+                if ($locked->revision !== $validated['revision']) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'REVISION_CONFLICT',
+                        'message' => 'The page has already been updated.',
+                        'current_revision' => $locked->revision,
+                    ], 409);
+                }
+
+                if ($locked->revision >= 9007199254740991) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'REVISION_LIMIT_REACHED',
+                        'message' => 'The revision limit has been reached.',
+                        'current_revision' => $locked->revision,
+                    ], 409);
+                }
+
+                if (
+                    array_key_exists('slug', $validated)
+                    && $site->pages()
+                        ->where('slug', $validated['slug'])
+                        ->where('id', '<>', $locked->getKey())
+                        ->exists()
+                ) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'slug' => ['The slug is already in use.'],
+                    ]);
+                }
+
+                foreach (['title', 'slug', 'sort_order'] as $field) {
+                    if (array_key_exists($field, $validated)) {
+                        $locked->{$field} = $validated[$field];
+                    }
+                }
+
+                $locked->revision++;
+
+                if (!$locked->save()) {
+                    throw new \RuntimeException('PAGE_UPDATE_FAILED');
+                }
+
+                $locked->refresh();
+
+                return response()->json(
+                    $locked->attributesToArray()
+                );
+            }
+        );
     }
 
     /**

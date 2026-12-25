@@ -22,5 +22,95 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $isPageUpdate = static function (
+            \Illuminate\Http\Request $request
+        ): bool {
+            return $request->isMethod('PUT')
+                && preg_match(
+                    '~^pages/[^/]+$~D',
+                    $request->path()
+                ) === 1;
+        };
+
+        $exceptions->render(function (
+            \Illuminate\Auth\AuthenticationException $e,
+            \Illuminate\Http\Request $request
+        ) use ($isPageUpdate) {
+            if (!$isPageUpdate($request)) {
+                return null;
+            }
+
+            return response()->json([
+                'success' => false,
+                'code' => 'UNAUTHENTICATED',
+                'message' => 'Authentication is required.',
+            ], 401);
+        });
+
+        $exceptions->render(function (
+            \Illuminate\Validation\ValidationException $e,
+            \Illuminate\Http\Request $request
+        ) use ($isPageUpdate) {
+            if (!$isPageUpdate($request)) {
+                return null;
+            }
+
+            return response()->json([
+                'success' => false,
+                'code' => 'VALIDATION_ERROR',
+                'message' => 'Please check the input.',
+                'errors' => $e->errors(),
+            ], 422);
+        });
+
+        $exceptions->render(function (
+            \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e,
+            \Illuminate\Http\Request $request
+        ) use ($isPageUpdate) {
+            if (!$isPageUpdate($request)) {
+                return null;
+            }
+
+            $status = $e->getStatusCode();
+
+            $error = match ($status) {
+                401 => ['UNAUTHENTICATED', 'Authentication is required.'],
+                403 => ['FORBIDDEN', 'Access is forbidden.'],
+                404 => ['NOT_FOUND', 'The resource was not found.'],
+                419 => ['CSRF_TOKEN_MISMATCH', 'The session has expired.'],
+                500 => ['INTERNAL_SERVER_ERROR', 'An internal error occurred.'],
+                default => null,
+            };
+
+            if ($error === null) {
+                return null;
+            }
+
+            return response()->json([
+                'success' => false,
+                'code' => $error[0],
+                'message' => $error[1],
+            ], $status, $e->getHeaders());
+        });
+
+        $exceptions->render(function (
+            \Throwable $e,
+            \Illuminate\Http\Request $request
+        ) use ($isPageUpdate) {
+            if (
+                !$isPageUpdate($request)
+                || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+                || $e instanceof \Illuminate\Http\Exceptions\HttpResponseException
+                || $e instanceof \Illuminate\Validation\ValidationException
+                || $e instanceof \Illuminate\Auth\AuthenticationException
+            ) {
+                return null;
+            }
+
+            return response()->json([
+                'success' => false,
+                'code' => 'INTERNAL_SERVER_ERROR',
+                'message' => 'An internal error occurred.',
+            ], 500);
+        });
     })->create();

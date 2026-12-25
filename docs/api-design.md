@@ -86,6 +86,57 @@ publication.status=never_published/published/unpublished。非公開時public_ur
 
 結果不明時の自動再試行は行わない。
 
+### P-04 ページ更新実装詳細（2026-12-25）
+
+- PUT /pages/{page}、JSON本文を使用する。
+- revisionは必須のJSON整数。0〜9007199254740991。
+- title、slugは任意の文字列。指定時は空文字不可、最大255文字。
+- sort_orderは任意のJSON整数。-2147483648〜2147483647。
+- slugは同一サイト内で一意。
+- is_home、status、site_idの指定は禁止。null指定も拒否する。
+- サイト、ページの順に排他ロックし、認可とrevisionを再確認する。
+- 正常時はHTTP 200、更新後のpage objectを返す。
+- 正常な更新要求ではrevisionを1増加する。
+- revisionのみの要求、同じ値の再指定でもrevisionを増加する現行実装とする。
+- publication、公開snapshot、公開時slugは変更しない。
+- 成功後、必要に応じてP-01/P-03で公開情報を再取得する。
+
+リクエスト例：
+
+`{"revision":8,"title":"会社概要","slug":"company","sort_order":2}`
+
+正常レスポンス例：
+
+`{"id":101,"site_id":123,"title":"会社概要","slug":"company","sort_order":2,"is_home":false,"status":"draft","revision":9}`
+
+エラー処理：
+
+| HTTP | 条件・コード |
+| --- | --- |
+| 401 | 未認証 |
+| 403 | 所有者以外 |
+| 404 | 対象ページ不存在 |
+| 409 | REVISION_CONFLICT |
+| 409 | REVISION_LIMIT_REACHED |
+| 419 | CSRFエラー |
+| 422 | VALIDATION_ERROR |
+| 500 | 内部処理異常 |
+
+revision競合は上限判定に優先する。
+両409応答にはcurrent_revisionを含める。
+不正なJSON本文や型、slug重複は422として扱う。
+結果不明時の無条件再送は禁止する。
+
+技術検証結果：
+
+- SQLite新規テスト：37/37 PASS。
+- SQLite既存回帰テスト：74/74 PASS。
+- PostgreSQL実行検証：39/39 PASS。
+- PostgreSQLテーブル保全：16/16 PASS。
+- シーケンス保全：11/11 PASS。
+- 通常DBへの変更なし。
+
+
 ### ページ削除 P-05
 
 - リクエストにrevisionを指定する。
@@ -153,7 +204,9 @@ revision契約との整合確認を先行する。
 - P-02：実装済み。SQLite 29/29、PostgreSQL 34/34 PASS。
 - 提供コミット：6cbece4aa465d68de0f16420d75ce369297c0923。
 - TOP変更独立サービス：実装・検証済み。正式API接続は未完了。
-- P-01/P-03の公開情報取得：実装・独立検証済み。P-04、P-05は後続工程。
+- P-01/P-03の公開情報取得：実装・独立検証済み。
+- P-04：実装・独立検証済み。
+- P-05：後続工程。
 - 現時点のP-02レスポンスはpublicationの提供を保証しない。
 - P-01/P-03の公開情報は担当ブランチから提供可能。正式統合は未実施。
 - ADD-D05の未確定409コードについては調査を継続する。
