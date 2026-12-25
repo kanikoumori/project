@@ -56,6 +56,93 @@ P-01/P-03 object例（P-02/P-04も最低限この基本フィールドを返し�
 ```
 publication.status=never_published/published/unpublished。非公開時public_url=null、公開履歴があればsource_revision等保持。P-02 `{"title":"お問い合わせ","slug":"contact"}`、revision=0、sort_order=最大+1、最初のページだけis_home=true。P-04 `{"revision":8,"title":"企業概要","slug":"company"}` → revision=9。sort_orderの変更はトップを変更しない。P-05 `{"revision":8}` → `{"success":true,"deleted_page_id":101,"home_page_id":102}`（残存なしnull）。公開中削除409、停止後に削除。トップ昇格時は対象revision+1。slugは同一サイト内一意、許可文字の詳細はレビュー（英数字・ハイフン等の安全なslugを推奨）。is_home/status/site_idの直接更新は禁止。
 
+## 3.1 P2-05 API契約追加決議（2026-12-21）
+
+対象決議：COORD-D01〜07、ADD-D01〜06。
+承認条件および未確定事項を区別して管理する。
+
+### ページ作成 P-02
+
+- POST /sites/{site}/pages。
+- title、slugは必須の文字列、最大255文字。
+- slugは同一サイト内で一意。
+- HTTP 201と有効なidを成功条件とする。
+- idはJSON number型の整数で、1〜9007199254740991。
+- 数値文字列、null、範囲外のidは成功と判定しない。
+- 初期revisionは0。sort_orderは初回0、それ以降は最大値+1。
+- 最初のページのみis_home=true。初期statusはdraft。
+
+再試行条件：
+
+| 応答 | クライアントの取り扱い |
+| --- | --- |
+| 201かつ有効なid | 成功 |
+| 422 | 入力修正後に再操作可 |
+| 401・419 | 認証またはセッション復旧後に再操作 |
+| 403・404 | 原因確認まで再試行抑止 |
+| 409 | エラーコード別の判断。未確定コードは再送信抑止 |
+| 408・5xx・通信例外・タイムアウト | 結果不明として再送信抑止 |
+| 201でid不正・欠落、想定外の2xx | 結果不明として再送信・画面遷移抑止 |
+
+結果不明時の自動再試行は行わない。
+
+### ページ削除 P-05
+
+- リクエストにrevisionを指定する。
+- HTTP 200の成功レスポンスはsuccess、deleted_page_id、home_page_idの基本3項目。
+- deleted_page_idは削除要求IDとの一致を確認する。
+- home_page_idは安全な正整数またはnull。
+- 削除後にページが存在しない場合はhome_page_id=null。
+- 成功後にページ一覧を再取得する。
+- 公開中ページの削除は禁止する。
+- revision競合と上限到達を区別する。
+- エラーコード詳細と競合判定順序は既存共通契約との整合を確認する。
+- 結果不明時の自動再試行は禁止する。
+
+### 公開情報
+
+ページ一覧のpublicationオブジェクトを優先する。
+
+必須情報として以下を扱う方針を承認済みとする。
+
+- status
+- published_slug
+- public_url
+- source_revision
+- has_unpublished_changes
+
+statusはnever_published、published、unpublishedの3区分。
+公開中の未反映変更はhas_unpublished_changesで区別する。
+is_publishedへの依存はstatusへ切り替える。
+
+ADD-D01の承認条件として既存公開処理、DB設計、
+revision契約との整合確認を先行する。
+既存DB構造の変更は別途承認対象とする。
+
+### TOP変更
+
+- PATCH /pages/{page}/homeを使用する方針。
+- revision、expected_home_page_id、expected_home_revisionを
+  用いる方針は承認済み。
+- 新TOPのIDとrevisionを返す方針は承認済み。
+- 旧TOPの更新後revisionを含める案を継続調整する。
+- 項目の必須性、競合判定順序、応答構造、
+  同一TOP再指定時のAPI処理は詳細調整対象とする。
+
+### 実装・提供状況（2026-12-25）
+
+- P-02：実装済み。SQLite 29/29、PostgreSQL 34/34 PASS。
+- 提供コミット：6cbece4aa465d68de0f16420d75ce369297c0923。
+- TOP変更独立サービス：実装・検証済み。正式API接続は未完了。
+- P-01/P-03の公開情報取得、P-04、P-05の新契約対応は後続工程。
+- 現時点のP-02レスポンスはpublicationの提供を保証しない。
+- 公開情報の正式な提供は後続実装で対応する。
+- ADD-D05の未確定409コードについては調査を継続する。
+- ADD-D06に基づくDraft PR・事前レビューは可能。
+- 正式統合前に必要な実API結合検証を実施する。
+- developへの正式統合は未実施。
+
+
 ## 4. ブロック契約
 
 B-01：revisionとblocksを同一時点で取得。レスポンス例：
