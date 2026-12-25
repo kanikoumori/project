@@ -21,6 +21,14 @@
 
     </div>
 
+    <div class="editor-device-controls" role="group" aria-label="編集キャンバスの表示幅">
+        <span class="editor-device-label">表示幅</span>
+        <button type="button" data-editor-device="desktop"
+                aria-controls="canvas" aria-pressed="true">PC</button>
+        <button type="button" data-editor-device="mobile"
+                aria-controls="canvas" aria-pressed="false">スマホ</button>
+    </div>
+
     <div class="toolbar-actions">
 
         <span id="save-status" class="save-status">

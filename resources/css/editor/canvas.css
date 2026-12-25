@@ -77,3 +77,23 @@
     box-shadow:
         0 8px 20px rgba(0,0,0,0.08);
 }
+
+/* 端末切替は表示領域のみ。ブロックや保存データは変更しない。 */
+.canvas-wrapper[data-device-view] {
+    overflow-x: auto;
+}
+
+.canvas-wrapper[data-device-view="desktop"] > .canvas {
+    width: 1280px;
+    max-width: none;
+}
+
+.canvas-wrapper[data-device-view="mobile"] > .canvas {
+    width: 390px;
+    max-width: none;
+}
+
+.canvas-wrapper[data-device-view] > .canvas-floating-tools {
+    left: 0;
+    width: max-content;
+}
