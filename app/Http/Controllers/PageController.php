@@ -38,16 +38,52 @@ class PageController extends Controller
         );
  
 
-        $page = Page::create([
-            'site_id' => $site->id,
-            'title' => $validated['title'],
-            'slug' => $validated['slug'],
-            'sort_order' => 0,
-            'is_home' => false,
-            'status' => 'draft',
-        ]);
+        return \Illuminate\Support\Facades\DB::transaction(
+            function () use ($request, $site, $validated) {
+                $page = app(\App\Services\PageHomeService::class)
+                    ->createPage(
+                        $request->user(),
+                        $site,
+                        $validated
+                    );
 
-        return response()->json($page, 201);
+                $id = $page->getKey();
+
+                if (
+                    !is_int($id) ||
+                    $id < 1 ||
+                    $id > 9007199254740991
+                ) {
+                    throw new \RuntimeException(
+                        'PAGE_CREATION_INVALID_ID'
+                    );
+                }
+
+                $page->refresh();
+
+                $response = response()->json($page, 201);
+
+                $payload = json_decode(
+                    $response->getContent(),
+                    true,
+                    512,
+                    JSON_THROW_ON_ERROR
+                );
+
+                if (
+                    !is_array($payload) ||
+                    !array_key_exists('id', $payload) ||
+                    !is_int($payload['id']) ||
+                    $payload['id'] !== $id
+                ) {
+                    throw new \RuntimeException(
+                        'PAGE_CREATION_INVALID_RESPONSE_ID'
+                    );
+                }
+
+                return $response;
+            }
+        );
     }
 
     /**
