@@ -189,6 +189,192 @@ class PageHomeService
     }
 
     /**
+     * Delete a page while preserving the home-page invariant.
+     */
+    public function deletePage(
+        User $actor,
+        Page $targetPage,
+        int $revision
+    ): array {
+        return DB::transaction(function () use (
+            $actor,
+            $targetPage,
+            $revision
+        ) {
+            $lockedSite = Site::query()
+                ->whereKey($targetPage->site_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            Gate::forUser($actor)->authorize(
+                'update',
+                $lockedSite
+            );
+
+            $this->assertHomeIntegrity($lockedSite);
+
+            $target = $lockedSite->pages()
+                ->whereKey($targetPage->getKey())
+                ->firstOrFail();
+
+            $home = $lockedSite->pages()
+                ->where('is_home', true)
+                ->firstOrFail();
+
+            $successor = null;
+
+            if ($target->getKey() === $home->getKey()) {
+                $successor = $lockedSite->pages()
+                    ->where('id', '<>', $target->getKey())
+                    ->orderByRaw(
+                        'CASE WHEN created_at IS NULL THEN 1 ELSE 0 END'
+                    )
+                    ->orderBy('created_at')
+                    ->orderBy('id')
+                    ->first();
+            }
+
+            $ids = array_values(array_unique(array_filter([
+                $target->getKey(),
+                $home->getKey(),
+                $successor?->getKey(),
+            ], fn ($id) => $id !== null)));
+
+            $lockedPages = $lockedSite->pages()
+                ->whereIn('id', $ids)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            if ($lockedPages->count() !== count($ids)) {
+                throw new DomainException('HOME_INTEGRITY_ERROR');
+            }
+
+            $lockedTarget = $lockedPages->get(
+                $target->getKey()
+            );
+
+            $lockedHome = $lockedPages->get(
+                $home->getKey()
+            );
+
+            $nextHome = $successor === null
+                ? null
+                : $lockedPages->get($successor->getKey());
+
+            if (
+                !($lockedTarget instanceof Page)
+                || !($lockedHome instanceof Page)
+                || !$lockedHome->is_home
+                || ($successor !== null
+                    && !($nextHome instanceof Page))
+            ) {
+                throw new DomainException('HOME_INTEGRITY_ERROR');
+            }
+
+            $this->assertHomeIntegrity($lockedSite);
+
+            Gate::forUser($actor)->authorize(
+                'delete',
+                $lockedTarget
+            );
+
+            if ($lockedTarget->revision !== $revision) {
+                return [
+                    'success' => false,
+                    'code' => 'REVISION_CONFLICT',
+                    'message' => 'The page has already been updated.',
+                    'current_revision' => $lockedTarget->revision,
+                ];
+            }
+
+            if ($lockedTarget->revision >= self::MAX_REVISION) {
+                return [
+                    'success' => false,
+                    'code' => 'REVISION_LIMIT_REACHED',
+                    'message' => 'The revision limit has been reached.',
+                    'current_revision' => $lockedTarget->revision,
+                ];
+            }
+
+            $publication = $lockedTarget->publication()
+                ->lockForUpdate()
+                ->first();
+
+            if (
+                $publication !== null
+                && $publication->unpublished_at === null
+            ) {
+                return [
+                    'success' => false,
+                    'code' => 'PAGE_IS_PUBLISHED',
+                    'message' => 'Unpublish the page before deleting it.',
+                ];
+            }
+
+            if ($nextHome !== null) {
+                Gate::forUser($actor)->authorize(
+                    'update',
+                    $nextHome
+                );
+
+                if ($nextHome->revision >= self::MAX_REVISION) {
+                    return [
+                        'success' => false,
+                        'code' => 'REVISION_LIMIT_REACHED',
+                        'message' => 'The successor revision limit has been reached.',
+                        'page_id' => $nextHome->getKey(),
+                        'current_revision' => $nextHome->revision,
+                    ];
+                }
+            }
+
+            $deletedId = $lockedTarget->getKey();
+
+            $homeId = $lockedTarget->is_home
+                ? $nextHome?->getKey()
+                : $lockedHome->getKey();
+
+            foreach ([$deletedId, $homeId] as $id) {
+                if (
+                    $id !== null
+                    && (!is_int($id)
+                        || $id < 1
+                        || $id > self::MAX_REVISION)
+                ) {
+                    throw new DomainException(
+                        'INVALID_PAGE_RESPONSE_ID'
+                    );
+                }
+            }
+
+            // Delete the previous home before promoting its successor.
+            if (!$lockedTarget->delete()) {
+                throw new DomainException('PAGE_DELETE_FAILED');
+            }
+
+            if ($nextHome !== null) {
+                $nextHome->is_home = true;
+                $nextHome->revision++;
+
+                if (!$nextHome->save()) {
+                    throw new DomainException('HOME_UPDATE_FAILED');
+                }
+            }
+
+            $this->assertHomeIntegrity($lockedSite);
+
+            return [
+                'success' => true,
+                'deleted_page_id' => $deletedId,
+                'home_page_id' => $homeId,
+            ];
+        });
+    }
+
+
+    /**
      * Acquire the site lock before changing page membership
      * or home-page state.
      *

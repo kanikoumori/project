@@ -22,10 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $isPageUpdate = static function (
+        $isPageModification = static function (
             \Illuminate\Http\Request $request
         ): bool {
-            return $request->isMethod('PUT')
+            return in_array($request->method(), ['PUT', 'DELETE'], true)
                 && preg_match(
                     '~^pages/[^/]+$~D',
                     $request->path()
@@ -35,8 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (
             \Illuminate\Auth\AuthenticationException $e,
             \Illuminate\Http\Request $request
-        ) use ($isPageUpdate) {
-            if (!$isPageUpdate($request)) {
+        ) use ($isPageModification) {
+            if (!$isPageModification($request)) {
                 return null;
             }
 
@@ -50,8 +50,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (
             \Illuminate\Validation\ValidationException $e,
             \Illuminate\Http\Request $request
-        ) use ($isPageUpdate) {
-            if (!$isPageUpdate($request)) {
+        ) use ($isPageModification) {
+            if (!$isPageModification($request)) {
                 return null;
             }
 
@@ -66,8 +66,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (
             \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e,
             \Illuminate\Http\Request $request
-        ) use ($isPageUpdate) {
-            if (!$isPageUpdate($request)) {
+        ) use ($isPageModification) {
+            if (!$isPageModification($request)) {
                 return null;
             }
 
@@ -96,9 +96,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (
             \Throwable $e,
             \Illuminate\Http\Request $request
-        ) use ($isPageUpdate) {
+        ) use ($isPageModification) {
             if (
-                !$isPageUpdate($request)
+                !$isPageModification($request)
                 || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
                 || $e instanceof \Illuminate\Http\Exceptions\HttpResponseException
                 || $e instanceof \Illuminate\Validation\ValidationException

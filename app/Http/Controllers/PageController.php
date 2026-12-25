@@ -245,14 +245,41 @@ class PageController extends Controller
     /**
      * ページ削除
      */
-    public function destroy(Page $page)
+    public function destroy(Request $request, Page $page)
     {
         $this->authorize('delete', $page);
-        $page->delete();
 
-        return response()->json([
-            'message' => 'Page deleted successfully'
-        ]);
+        $raw = json_decode($request->getContent());
+
+        if (!$request->isJson() || !is_object($raw)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'request' => ['A JSON object is required.'],
+            ]);
+        }
+
+        $revision = $raw->revision ?? null;
+
+        if (
+            !is_int($revision)
+            || $revision < 0
+            || $revision > 9007199254740991
+        ) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'revision' => ['A valid integer revision is required.'],
+            ]);
+        }
+
+        $result = app(\App\Services\PageHomeService::class)
+            ->deletePage(
+                $request->user(),
+                $page,
+                $revision
+            );
+
+        return response()->json(
+            $result,
+            $result['success'] ? 200 : 409
+        );
     }
 
     public function manage(Site $site)
