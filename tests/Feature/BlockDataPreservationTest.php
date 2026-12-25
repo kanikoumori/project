@@ -77,7 +77,7 @@ class BlockDataPreservationTest extends TestCase
             "/pages/{$page->id}/blocks"
         )->assertOk();
 
-        $saved = collect($response->json())
+        $saved = collect($response->json('blocks'))
             ->firstWhere('id', $blockId);
 
         $this->assertNotNull($saved);
@@ -92,6 +92,8 @@ class BlockDataPreservationTest extends TestCase
 
         $response = $this->actingAs($owner)
             ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [$this->listBlock($items)],
             ])
             ->assertOk();
@@ -135,6 +137,8 @@ class BlockDataPreservationTest extends TestCase
 
         $response = $this->actingAs($owner)
             ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     $this->listBlock([], 0),
                     $this->listBlock([''], 1),
@@ -176,7 +180,7 @@ class BlockDataPreservationTest extends TestCase
 
             $response = $this->postJson(
                 "/pages/{$page->id}/blocks/bulk",
-                ['blocks' => [$payload]]
+                [ 'schema_version' => 1, 'revision' => $page->fresh()->revision, 'blocks' => [$payload]]
             )->assertOk();
 
             $savedId = $response->json('blockIds.0');
@@ -254,6 +258,8 @@ class BlockDataPreservationTest extends TestCase
 
         $response = $this->actingAs($owner)
             ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => $blocks,
             ])
             ->assertOk();
@@ -285,6 +291,8 @@ class BlockDataPreservationTest extends TestCase
         $response = $this->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'type' => ' container ',
@@ -330,7 +338,7 @@ class BlockDataPreservationTest extends TestCase
 
             $this->postJson(
                 "/pages/{$page->id}/blocks/bulk",
-                ['blocks' => [$invalid]]
+                [ 'schema_version' => 1, 'revision' => $page->fresh()->revision, 'blocks' => [$invalid]]
             )
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors("blocks.0.{$field}");
@@ -345,6 +353,8 @@ class BlockDataPreservationTest extends TestCase
 
         $response = $this->actingAs($owner)
             ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'type' => 'container',
@@ -388,6 +398,8 @@ class BlockDataPreservationTest extends TestCase
 
         $this->actingAs($otherUser)
             ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     $this->listBlock([' Unauthorized ']),
                 ],
@@ -417,6 +429,8 @@ class BlockDataPreservationTest extends TestCase
 
         $this->actingAs($owner)
             ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'id' => $block->id,

@@ -3,6 +3,7 @@ import '../css/blocks.css';
 import '../css/preview.css';
 
 import { BlockRenderer } from './editor/renderers/BlockRenderer.js';
+import { BlockApiClient } from './editor/services/BlockApiClient.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const canvas = document.getElementById('preview-canvas');
@@ -12,15 +13,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const pageId = canvas.dataset.pageId;
 
     try {
-        const response = await fetch(`/pages/${pageId}/blocks`, {
-            headers: { 'Accept': 'application/json' }
-        });
-
-        if (!response.ok) {
-            throw new Error('ブロックデータを取得できませんでした。');
-        }
-
-        const blocks = await response.json();
+        const result = await BlockApiClient.getBlocks(pageId);
+        const blocks = result.blocks;
 
         if (blocks.length === 0) {
             const message = document.createElement('p');
@@ -50,8 +44,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 mode: 'preview'
             });
 
-            // 従来どおり、未対応のブロックは表示しない
-            if (!element) continue;
+            // 未対応ブロックによる不完全な表示を防止する
+            if (!element) {
+                throw new Error('未対応のブロックが存在します');
+            }
 
             const id = Number(block.id);
 

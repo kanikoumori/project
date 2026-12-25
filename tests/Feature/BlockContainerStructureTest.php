@@ -111,6 +111,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'clientKey' => 'container-a',
@@ -182,6 +184,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'clientKey' => 'container-a',
@@ -238,6 +242,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'id' => $existingBlock->id,
@@ -292,6 +298,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'clientKey' => 'text-a',
@@ -356,6 +364,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'id' => $container->id,
@@ -433,6 +443,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     // 子ブロックを先に送信
                     [
@@ -533,6 +545,8 @@ class BlockContainerStructureTest extends TestCase
         $response = $this->actingAs($owner)->postJson(
             "/pages/{$page->id}/blocks/bulk",
             [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
                 'blocks' => [
                     [
                         'id' => $containerA->id,
