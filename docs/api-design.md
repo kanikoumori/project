@@ -119,6 +119,25 @@ ADD-D01の承認条件として既存公開処理、DB設計、
 revision契約との整合確認を先行する。
 既存DB構造の変更は別途承認対象とする。
 
+
+### P-01/P-03 公開情報実装詳細（2026-12-25）
+
+- publicationは必須のオブジェクト。
+- 公開レコードなし：never_published。
+- 公開レコードあり、unpublished_atがnull：published。
+- 公開レコードあり、unpublished_atが非null：unpublished。
+- published_slug：公開履歴なしの場合null、それ以外は保存済み公開slug。
+- public_url：公開中のみ相対URL、それ以外はnull。
+- 公開URLは公開時slugをURLエンコードして生成する。
+- source_revision：公開履歴なしの場合null、それ以外は整数。
+- has_unpublished_changes：Boolean型。公開履歴なしではfalse、履歴ありでは現在revisionとsource_revisionの不一致で判定。
+- source_revisionが現在revisionを超える不整合では正常応答しない。
+- snapshot、publication_key、内部取得用項目は返却しない。
+- 一覧はsort_order、idの昇順。
+- SQLite 11/11、PostgreSQL 11/11、既存回帰63/63 PASS。
+- PostgreSQL検証後のテーブル16/16、シーケンス11/11保全。
+- 公開URLの実際の配信、公開・停止処理はP2-09で対応する。
+
 ### TOP変更
 
 - PATCH /pages/{page}/homeを使用する方針。
@@ -134,9 +153,9 @@ revision契約との整合確認を先行する。
 - P-02：実装済み。SQLite 29/29、PostgreSQL 34/34 PASS。
 - 提供コミット：6cbece4aa465d68de0f16420d75ce369297c0923。
 - TOP変更独立サービス：実装・検証済み。正式API接続は未完了。
-- P-01/P-03の公開情報取得、P-04、P-05の新契約対応は後続工程。
+- P-01/P-03の公開情報取得：実装・独立検証済み。P-04、P-05は後続工程。
 - 現時点のP-02レスポンスはpublicationの提供を保証しない。
-- 公開情報の正式な提供は後続実装で対応する。
+- P-01/P-03の公開情報は担当ブランチから提供可能。正式統合は未実施。
 - ADD-D05の未確定409コードについては調査を継続する。
 - ADD-D06に基づくDraft PR・事前レビューは可能。
 - 正式統合前に必要な実API結合検証を実施する。

@@ -16,9 +16,16 @@ class PageController extends Controller
     {
         $this->authorize('view', $site);
 
-        return $site->pages()
-            ->orderBy('sort_order')
-            ->get();
+        $summary = app(\App\Services\PagePublicationSummary::class);
+
+        return response()->json(
+            $summary->query()
+                ->where('pages.site_id', $site->getKey())
+                ->orderBy('pages.sort_order')
+                ->orderBy('pages.id')
+                ->get()
+                ->map(fn (Page $page) => $summary->serialize($page))
+        );
     }
 
     /**
@@ -93,7 +100,15 @@ class PageController extends Controller
     {
         $this->authorize('view', $page);
 
-        return response()->json($page);
+        $summary = app(\App\Services\PagePublicationSummary::class);
+
+        $current = $summary->query()
+            ->whereKey($page->getKey())
+            ->firstOrFail();
+
+        $this->authorize('view', $current);
+
+        return response()->json($summary->serialize($current));
     }
     /**
      * ページ更新
