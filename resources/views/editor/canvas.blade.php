@@ -1,4 +1,4 @@
-<div class="canvas-wrapper">
+<div class="canvas-wrapper" data-device-view="desktop">
 
     <div class="canvas-floating-tools">
 
