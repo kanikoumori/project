@@ -193,3 +193,122 @@
     outline: 2px solid #2563eb;
     outline-offset: 2px;
 }
+
+/* ページ一覧（保存連携前は読取専用） */
+.toolbar:has(> .editor-page-menu[open]) {
+    z-index: 30;
+}
+
+.editor-page-menu {
+    position: relative;
+    flex: 0 1 180px;
+    min-width: 100px;
+    max-width: 220px;
+    margin-left: 12px;
+}
+
+.editor-page-menu > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #dbe3ee;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.editor-page-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.editor-page-menu > summary::after {
+    content: '▾';
+    flex: 0 0 auto;
+}
+
+.editor-page-menu[open] > summary::after {
+    content: '▴';
+}
+
+.editor-page-menu > summary:focus-visible,
+.editor-page-menu-retry:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.editor-page-current-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.editor-page-menu-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 20;
+    width: min(320px, calc(100vw - 40px));
+    padding: 12px;
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.editor-page-menu-status,
+.editor-page-menu-note {
+    font-size: 12px;
+    color: #475569;
+    margin: 0;
+}
+
+.editor-page-menu-list {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0;
+    max-height: min(50vh, 320px);
+    overflow-y: auto;
+}
+
+.editor-page-menu-item {
+    padding: 8px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+}
+
+.editor-page-menu-item[aria-current="page"] {
+    background: #eff6ff;
+}
+
+.editor-page-menu-title,
+.editor-page-menu-meta {
+    display: block;
+}
+
+.editor-page-menu-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2937;
+}
+
+.editor-page-menu-meta {
+    font-size: 12px;
+    color: #475569;
+}
+
+.editor-page-menu-retry {
+    padding: 6px 10px;
+    margin: 8px 0;
+    border: 1px solid #dbe3ee;
+    border-radius: 6px;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+.editor-page-menu [hidden] {
+    display: none;
+}

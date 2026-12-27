@@ -21,6 +21,21 @@
 
     </div>
 
+    @vite(['resources/js/editor/page-menu.js'])
+    <details id="editor-page-menu" class="editor-page-menu"
+             data-site-id="{{ $page->site_id }}" data-current-page-id="{{ $page->id }}">
+        <summary>
+            <span class="sr-only">ページ一覧・編集中：</span>
+            <span data-page-menu-current-title class="editor-page-current-title">{{ $page->title }}</span>
+        </summary>
+        <div class="editor-page-menu-panel">
+            <p data-page-menu-status class="editor-page-menu-status" role="status">ページ一覧を開くと読み込みます。</p>
+            <ul data-page-menu-list class="editor-page-menu-list" aria-label="サイトのページ" hidden></ul>
+            <button type="button" data-page-menu-retry class="editor-page-menu-retry" hidden>再読み込み</button>
+            <p class="editor-page-menu-note">ページの切替・作成・設定は保存連携後に対応します。</p>
+        </div>
+    </details>
+
     <div class="editor-device-controls" role="group" aria-label="編集キャンバスの表示幅">
         <span class="editor-device-label">表示幅</span>
         <button type="button" data-editor-device="desktop"
