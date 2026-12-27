@@ -13,6 +13,20 @@
     <header class="preview-header">
         <h1>{{ $page->title }} - プレビュー</h1>
 
+        <div class="preview-device-controls" role="radiogroup" aria-label="プレビューの表示幅">
+            <span class="preview-device-label" aria-hidden="true">表示幅</span>
+            <label class="preview-device-option">
+                <input id="preview-device-desktop" type="radio" name="saiton-preview-device-width"
+                       value="desktop" aria-controls="preview-canvas" checked>
+                <span>PC</span>
+            </label>
+            <label class="preview-device-option">
+                <input id="preview-device-mobile" type="radio" name="saiton-preview-device-width"
+                       value="mobile" aria-controls="preview-canvas">
+                <span>スマホ</span>
+            </label>
+        </div>
+
         <a href="{{ route('editor.show', $page) }}">
             編集画面に戻る
         </a>

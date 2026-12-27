@@ -13,6 +13,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 16px;
     padding: 16px 24px;
     background-color: #ffffff;
@@ -23,6 +24,7 @@ body {
 .preview-header h1 {
     margin: 0;
     font-size: 20px;
+    overflow-wrap: anywhere;
 }
 
 /* 編集画面に戻るリンク */
@@ -36,11 +38,63 @@ body {
     text-decoration: underline;
 }
 
+/* 端末切替：ネイティブradioの選択状態で表示幅のみを変更する。 */
+.preview-device-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.preview-device-label {
+    font-size: 13px;
+    color: #4b5563;
+}
+
+.preview-device-option {
+    position: relative;
+    cursor: pointer;
+}
+
+/* キーボード操作とアクセシブルな名前を持つradioを残す。 */
+.preview-device-option > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+}
+
+.preview-device-option > span {
+    display: inline-block;
+    padding: 8px 12px;
+    background-color: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.25;
+}
+
+.preview-device-option > input:checked + span {
+    background-color: #eff6ff;
+    border-color: #2563eb;
+    color: #1d4ed8;
+    font-weight: 600;
+}
+
+.preview-device-option > input:focus-visible + span {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
 /* プレビュー領域 */
 .preview-container {
     width: 100%;
     box-sizing: border-box;
     padding: 0;
+    overflow-x: auto;
 }
 
 /* キャンバス */
@@ -54,6 +108,17 @@ body {
     background-color: #ffffff;
     border-radius: 0;
     box-shadow: none;
+}
+
+/* 狭い画面では外側領域をスクロールし、プレビュー本体の基準幅を維持する。 */
+body:has(> .preview-header #preview-device-desktop:checked) > .preview-container > #preview-canvas {
+    width: 1280px;
+    margin-inline: auto;
+}
+
+body:has(> .preview-header #preview-device-mobile:checked) > .preview-container > #preview-canvas {
+    width: 390px;
+    margin-inline: auto;
 }
 
 /* 各ブロック */
