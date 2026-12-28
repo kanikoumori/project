@@ -282,6 +282,156 @@ class PageController extends Controller
         );
     }
 
+    /**
+     * Change the site's home page.
+     */
+    public function changeHome(Request $request, Page $page)
+    {
+        $this->authorize('update', $page);
+
+        $raw = json_decode($request->getContent());
+
+        if (!$request->isJson() || !is_object($raw)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'request' => ['A JSON object is required.'],
+            ]);
+        }
+
+        $fields = [
+            'revision',
+            'expected_home_page_id',
+            'expected_home_revision',
+        ];
+
+        $errors = [];
+
+        foreach ($fields as $field) {
+            $value = $raw->{$field} ?? null;
+            $minimum = $field === 'expected_home_page_id' ? 1 : 0;
+
+            if (
+                !is_int($value)
+                || $value < $minimum
+                || $value > 9007199254740991
+            ) {
+                $errors[$field] = [
+                    'A valid integer value is required.',
+                ];
+            }
+        }
+
+        if (
+            array_diff(
+                array_keys(get_object_vars($raw)),
+                $fields
+            ) !== []
+        ) {
+            $errors['request'] = [
+                'Unexpected request fields.',
+            ];
+        }
+
+        if ($errors !== []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(
+                $errors
+            );
+        }
+
+        try {
+            return \Illuminate\Support\Facades\DB::transaction(
+                function () use ($request, $page, $raw) {
+                    $site = Site::query()
+                        ->whereKey($page->site_id)
+                        ->firstOrFail();
+
+                    $newHome = app(\App\Services\PageHomeService::class)
+                        ->changeHomePage(
+                            $request->user(),
+                            $site,
+                            $page,
+                            $raw->revision,
+                            $raw->expected_home_page_id,
+                            $raw->expected_home_revision
+                        );
+
+                    $summary = app(
+                        \App\Services\PagePublicationSummary::class
+                    );
+
+                    $pages = $summary->query()
+                        ->where('pages.site_id', $site->getKey())
+                        ->orderBy('pages.sort_order')
+                        ->orderBy('pages.id')
+                        ->get()
+                        ->map(
+                            fn (Page $item) => $summary->serialize($item)
+                        )
+                        ->values();
+
+                    $home = $pages->first(
+                        fn (array $item) =>
+                            $item['id'] === $newHome->getKey()
+                    );
+
+                    $previous = $pages->first(
+                        fn (array $item) =>
+                            $item['id'] === $raw->expected_home_page_id
+                    );
+
+                    $changed = $newHome->getKey()
+                        !== $raw->expected_home_page_id;
+
+                    $increment = $changed ? 1 : 0;
+
+                    if (
+                        !is_array($home)
+                        || !is_array($previous)
+                        || $home['is_home'] !== true
+                        || $previous['is_home'] !== !$changed
+                        || $home['revision']
+                            !== $raw->revision + $increment
+                        || $previous['revision']
+                            !== $raw->expected_home_revision + $increment
+                        || $pages->filter(
+                            fn (array $item) =>
+                                $item['is_home'] === true
+                        )->count() !== 1
+                    ) {
+                        throw new \DomainException(
+                            'HOME_RESPONSE_INTEGRITY_ERROR'
+                        );
+                    }
+
+                    return response()->json([
+                        'success' => true,
+                        'changed' => $changed,
+                        'home_page_id' => $home['id'],
+                        'home_page_revision' => $home['revision'],
+                        'previous_home_page_id' => $previous['id'],
+                        'previous_home_revision' => $previous['revision'],
+                        'home_page' => $home,
+                        'pages' => $pages->all(),
+                    ], 200);
+                }
+            );
+        } catch (\App\Services\PageHomeRevisionException $e) {
+            $message = match ($e->getMessage()) {
+                'REVISION_CONFLICT' =>
+                    'The page state has already been updated.',
+                'REVISION_LIMIT_REACHED' =>
+                    'The revision limit has been reached.',
+                default => throw $e,
+            };
+
+            return response()->json([
+                'success' => false,
+                'code' => $e->getMessage(),
+                'message' => $message,
+                ...$e->details,
+            ], 409);
+        }
+    }
+
     public function manage(Site $site)
     {
         $this->authorize('view', $site);

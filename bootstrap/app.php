@@ -25,11 +25,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $isPageModification = static function (
             \Illuminate\Http\Request $request
         ): bool {
-            return in_array($request->method(), ['PUT', 'DELETE'], true)
+            return (
+                in_array($request->method(), ['PUT', 'DELETE'], true)
                 && preg_match(
                     '~^pages/[^/]+$~D',
                     $request->path()
-                ) === 1;
+                ) === 1
+            ) || (
+                $request->method() === 'PATCH'
+                && preg_match(
+                    '~^pages/[^/]+/home$~D',
+                    $request->path()
+                ) === 1
+            );
         };
 
         $exceptions->render(function (

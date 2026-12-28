@@ -79,12 +79,18 @@ class PageHomeService
     public function changeHomePage(
         User $actor,
         Site $site,
-        Page $targetPage
+        Page $targetPage,
+        int $revision,
+        int $expectedHomePageId,
+        int $expectedHomeRevision
     ): Page {
         return DB::transaction(function () use (
             $actor,
             $site,
-            $targetPage
+            $targetPage,
+            $revision,
+            $expectedHomePageId,
+            $expectedHomeRevision
         ) {
             $lockedSite = $this->lockSite($site);
 
@@ -149,9 +155,56 @@ class PageHomeService
 
             $this->assertHomeIntegrity($lockedSite);
 
-            // Request revision checks must be added here
-            // when the formal API contract is connected.
+            foreach ([$oldHome, $newHome] as $page) {
+                $id = $page->getKey();
 
+                if (
+                    !is_int($id)
+                    || $id < 1
+                    || $id > self::MAX_REVISION
+                    || !is_int($page->revision)
+                    || $page->revision < 0
+                    || $page->revision > self::MAX_REVISION
+                ) {
+                    throw new DomainException('HOME_INTEGRITY_ERROR');
+                }
+            }
+
+            $revisionError = static fn (
+                string $code,
+                Page $page
+            ): PageHomeRevisionException =>
+                new PageHomeRevisionException($code, [
+                    'page_id' => $page->getKey(),
+                    'current_revision' => $page->revision,
+                    'current_home_page_id' => $oldHome->getKey(),
+                    'current_home_revision' => $oldHome->revision,
+                    'target_page_id' => $newHome->getKey(),
+                    'target_revision' => $newHome->revision,
+                ]);
+
+            if ($oldHome->getKey() !== $expectedHomePageId) {
+                throw $revisionError(
+                    'REVISION_CONFLICT',
+                    $oldHome
+                );
+            }
+
+            if ($newHome->revision !== $revision) {
+                throw $revisionError(
+                    'REVISION_CONFLICT',
+                    $newHome
+                );
+            }
+
+            if ($oldHome->revision !== $expectedHomeRevision) {
+                throw $revisionError(
+                    'REVISION_CONFLICT',
+                    $oldHome
+                );
+            }
+
+            // A valid same-home request does not change revision.
             if ($oldHome->getKey() === $newHome->getKey()) {
                 return $newHome;
             }
@@ -160,11 +213,18 @@ class PageHomeService
                 throw new DomainException('HOME_INTEGRITY_ERROR');
             }
 
-            if (
-                $oldHome->revision >= self::MAX_REVISION
-                || $newHome->revision >= self::MAX_REVISION
-            ) {
-                throw new DomainException('REVISION_LIMIT_REACHED');
+            if ($newHome->revision >= self::MAX_REVISION) {
+                throw $revisionError(
+                    'REVISION_LIMIT_REACHED',
+                    $newHome
+                );
+            }
+
+            if ($oldHome->revision >= self::MAX_REVISION) {
+                throw $revisionError(
+                    'REVISION_LIMIT_REACHED',
+                    $oldHome
+                );
             }
 
             // Clear the old home first to preserve the unique index.

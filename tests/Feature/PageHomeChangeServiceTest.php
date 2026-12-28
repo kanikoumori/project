@@ -65,10 +65,21 @@ class PageHomeChangeServiceTest extends TestCase
         Site $site,
         Page $target
     ): Page {
+        $currentHome = $site->pages()
+            ->where('is_home', true)
+            ->first();
+
+        $currentTarget = $site->pages()
+            ->whereKey($target->getKey())
+            ->first();
+
         return app(PageHomeService::class)->changeHomePage(
             $owner,
             $site,
-            $target
+            $target,
+            (int) ($currentTarget?->revision ?? $target->revision),
+            (int) ($currentHome?->getKey() ?? $target->getKey()),
+            (int) ($currentHome?->revision ?? 0)
         );
     }
 
@@ -568,4 +579,74 @@ class PageHomeChangeServiceTest extends TestCase
         $this->assertSame(8, $new->fresh()->revision);
         $this->assertSame(8, $result->revision);
     }
+
+    public function test_stale_target_revision_is_rejected(): void
+    {
+        [$owner, $site, $old, $new] = $this->fixture();
+        $this->setRevision($new, 2);
+
+        $this->assertRejectedWithoutChanges(
+            fn () => app(PageHomeService::class)->changeHomePage(
+                $owner, $site, $new, 1, $old->id, 0
+            ),
+            \App\Services\PageHomeRevisionException::class,
+            'REVISION_CONFLICT'
+        );
+    }
+
+    public function test_stale_home_revision_is_rejected(): void
+    {
+        [$owner, $site, $old, $new] = $this->fixture();
+        $this->setRevision($old, 3);
+
+        $this->assertRejectedWithoutChanges(
+            fn () => app(PageHomeService::class)->changeHomePage(
+                $owner, $site, $new, 0, $old->id, 2
+            ),
+            \App\Services\PageHomeRevisionException::class,
+            'REVISION_CONFLICT'
+        );
+    }
+
+    public function test_stale_home_id_is_rejected(): void
+    {
+        [$owner, $site, $old, $new] = $this->fixture();
+
+        $this->assertRejectedWithoutChanges(
+            fn () => app(PageHomeService::class)->changeHomePage(
+                $owner, $site, $new, 0, $new->id, 0
+            ),
+            \App\Services\PageHomeRevisionException::class,
+            'REVISION_CONFLICT'
+        );
+    }
+
+    public function test_same_home_still_checks_revision(): void
+    {
+        [$owner, $site, $old, $new] = $this->fixture();
+        $this->setRevision($old, 2);
+
+        $this->assertRejectedWithoutChanges(
+            fn () => app(PageHomeService::class)->changeHomePage(
+                $owner, $site, $old, 1, $old->id, 2
+            ),
+            \App\Services\PageHomeRevisionException::class,
+            'REVISION_CONFLICT'
+        );
+    }
+
+    public function test_revision_conflict_precedes_revision_limit(): void
+    {
+        [$owner, $site, $old, $new] = $this->fixture();
+        $this->setRevision($new, self::MAX_REVISION);
+
+        $this->assertRejectedWithoutChanges(
+            fn () => app(PageHomeService::class)->changeHomePage(
+                $owner, $site, $new, 0, $old->id, 0
+            ),
+            \App\Services\PageHomeRevisionException::class,
+            'REVISION_CONFLICT'
+        );
+    }
+
 }

@@ -75,6 +75,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/pages/{page}', [PageController::class, 'destroy'])
         ->name('pages.destroy');
 
+    Route::patch('/pages/{page}/home', [PageController::class, 'changeHome'])
+        ->name('pages.home');
+
     // Editor
     Route::get('/editor/{page}', [EditorController::class, 'show'])
         ->name('editor.show');
