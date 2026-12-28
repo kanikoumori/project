@@ -29,6 +29,7 @@ routes/web.php、Laravel Breezeセッション認証・CSRF・Policyを維持。
 | P-03 | GET /pages/{page} | 所有者 | なし | 200 page object |
 | P-04 | PUT /pages/{page} | 所有者 | revision,title?,slug?,sort_order? | 200 page object |
 | P-05 | DELETE /pages/{page} | 所有者 | revision | 200 success,deleted_page_id,home_page_id |
+| P-06 | PATCH /pages/{page}/home | 所有者 | revision,expected_home_page_id,expected_home_revision | 200 success,changed,home_page_id,home_page_revision,previous_home_page_id,previous_home_revision,home_page,pages |
 | B-01 | GET /pages/{page}/blocks | 所有者 | なし | 200 schema_version,page_id,revision,blocks |
 | B-02 | POST /pages/{page}/blocks/bulk | 所有者 | schema_version,revision,blocks | 200 success,revision,blockIds |
 | B-03 | POST /sites/{site}/blocks/copy | 所有者 | source_page_id,source_revision,roles,targets,overwrite | 200 success,copied_roles,pages |
@@ -241,21 +242,133 @@ revision契約との整合確認を先行する。
 - PostgreSQL検証後のテーブル16/16、シーケンス11/11保全。
 - 公開URLの実際の配信、公開・停止処理はP2-09で対応する。
 
-### TOP変更
+### P-06 TOP変更API実装詳細（2026-12-28）
 
-- PATCH /pages/{page}/homeを使用する方針。
-- revision、expected_home_page_id、expected_home_revisionを
-  用いる方針は承認済み。
-- 新TOPのIDとrevisionを返す方針は承認済み。
-- 旧TOPの更新後revisionを含める案を継続調整する。
-- 項目の必須性、競合判定順序、応答構造、
-  同一TOP再指定時のAPI処理は詳細調整対象とする。
+#### 承認・提供状況
 
-### 実装・提供状況（2026-12-25）
+- COORD-D06・D07、HOME-D01〜05に基づき、既存のTOP変更独立サービスをAPIへ接続した。
+- PATCH /pages/{page}/home、revision、expected_home_page_id、expected_home_revisionの使用、および新TOPのIDとrevisionの返却は承認済み方針に従う。
+- 以下の項目必須性、競合判定順序、旧TOP情報を含む成功応答、同一TOP再指定時の処理は検証済み実装仕様である。
+- PG③との接続・詳細調整を行う。技術検証済みであることは正式統合・正式完了承認を意味しない。
+
+#### リクエスト
+
+PATCH /pages/{page}/home
+
+Content-Type: application/json、Accept: application/json、X-CSRF-TOKENを使用する。
+
+URLのpageは変更後TOPとなるページのID。
+
+| 項目 | 必須 | 型・範囲 | 内容 |
+| --- | --- | --- | --- |
+| revision | 必須 | JSON整数、0〜9007199254740991 | 変更先ページの現在revision |
+| expected_home_page_id | 必須 | JSON整数、1〜9007199254740991 | 操作時点の現在TOPのID |
+| expected_home_revision | 必須 | JSON整数、0〜9007199254740991 | 操作時点の現在TOPのrevision |
+
+リクエスト例：
+
+`{"revision":8,"expected_home_page_id":101,"expected_home_revision":5}`
+
+- JSONルートはオブジェクトとする。
+- 必須項目の欠落、null、文字列、Boolean、浮動小数、配列、オブジェクト、範囲外の値を拒否する。
+- 未定義項目、本文なし、JSONルート配列、不正JSONも422とする。
+- 通常のP-04によるis_home直接更新は禁止する。
+
+#### TOP変更処理
+
+- 認証、所有者認可、CSRFを適用する。
+- サイトを排他ロックし、対象ページおよび現在TOPをID昇順に排他ロックする。
+- ロック取得後の実データで所属、認可、TOP整合性、revisionを再確認する。
+- TOPが異なる正常変更では旧TOPのis_homeをfalse、新TOPをtrueとする。
+- 旧TOP、新TOPのrevisionをそれぞれ1増加する。
+- 同一TOP再指定でも全revision条件を確認する。
+- 条件一致の同一TOP再指定はchanged=falseとし、revision、updated_atを含めDB状態を変更しない。
+- 同一TOP再指定はrevisionが上限値でも競合がなければ成功する。
+- sort_order、ページの公開状態、公開snapshot、公開時slug、保存ブロック、履歴、フォーム回答を変更しない。
+- revision変更によりpublication.has_unpublished_changesの算出結果が変わる場合がある。
+- TOP変更、関連情報取得、成功応答の整合性検証は同一トランザクションで扱い、内部失敗時はロールバックする。
+
+#### 正常レスポンス
+
+HTTP 200。
+
+| 項目 | 型 | 内容 |
+| --- | --- | --- |
+| success | Boolean | true |
+| changed | Boolean | TOPが変更された場合true、同一TOPの場合false |
+| home_page_id | JSON整数 | 変更後TOPのID |
+| home_page_revision | JSON整数 | 変更後TOPの更新後revision |
+| previous_home_page_id | JSON整数 | 変更前TOPのID |
+| previous_home_revision | JSON整数 | 変更前TOPの処理後revision |
+| home_page | page object | 変更後TOPのページ情報 |
+| pages | page object[] | 対象サイトの最新ページ一覧 |
+
+- home_pageとpagesの各要素はP-01/P-03のページ・公開情報形式を使用する。
+- pagesはsort_order、idの昇順で返す。
+- home_page_idとhome_page.idは一致する。
+- home_page_revisionとhome_page.revisionは一致する。
+- pages内のTOPは1件であり、home_pageと一致する。
+- 同一TOP再指定ではhome_page_idとprevious_home_page_idが等しく、両revisionも等しい。
+- P-06の成功時にはhome_page_id、previous_home_page_id、home_pageはnullとならない。
+- snapshot、publication_key等の内部情報は返さない。
+
+#### エラーレスポンス
+
+| HTTP | コード | 条件 |
+| --- | --- | --- |
+| 401 | UNAUTHENTICATED | 未認証 |
+| 403 | FORBIDDEN | 所有者認可失敗 |
+| 404 | NOT_FOUND | 対象ページ不存在 |
+| 409 | REVISION_CONFLICT | 現在TOPのIDまたは新旧revision不一致 |
+| 409 | REVISION_LIMIT_REACHED | 更新対象revisionが上限 |
+| 419 | CSRF_TOKEN_MISMATCH | CSRFエラー |
+| 422 | VALIDATION_ERROR | JSON・入力値不正 |
+| 500 | INTERNAL_SERVER_ERROR | 内部処理またはTOP整合性異常 |
+
+エラー共通項目はsuccess=false、code、message。422はerrorsも返す。
+
+409では以下の追加情報を返す。
+
+- page_id：競合・上限判定の対象ページID。
+- current_revision：page_idの現在revision。
+- current_home_page_id：現在TOPのID。
+- current_home_revision：現在TOPのrevision。
+- target_page_id：変更要求先ページID。
+- target_revision：変更要求先ページの現在revision。
+
+競合判定順序：
+
+1. 現在TOPのID。
+2. 変更先ページのrevision。
+3. 現在TOPのrevision。
+4. 同一TOP再指定の正常終了判定。
+5. 変更先ページのrevision上限。
+6. 現在TOPのrevision上限。
+
+REVISION_CONFLICT発生時は最新のP-01情報を取得し、利用者の確認なしにrevisionだけ更新して再送しない。
+REVISION_LIMIT_REACHEDでは自動再送しない。
+通信途絶、タイムアウト、5xx、不正な成功応答では結果不明として扱い、状態確認前の無条件再送は禁止する。
+
+#### 技術検証結果
+
+- SQLite P-06 API：57/57 PASS、290 assertions。
+- SQLite回帰検証：145/145 PASS、758 assertions。
+- SQLite合計：202/202 PASS、1048 assertions。
+- PostgreSQL：39/39 PASS。
+- 独立DB保全：テーブル16/16、シーケンス11/11 PASS。
+- アプリケーションファイル保全：17/17 PASS。
+- 検証資材保全：7/7 PASS。
+- 検証Runner：P2-05-STEP10-PG-v0.1.0。
+- PostgreSQLでは逐次API実行による競合判定と失敗時のデータ保全を確認した。新規の同時リクエスト並列検証は実施していない。
+- 通常DBへの変更、Migration、依存関係更新なし。
+- 実装コミット：6bc8a94bc2a951108e136131075cd2e4085a66b4。
+- 担当ブランチへPush済み。正式統合は未実施。
+
+### 実装・提供状況（2026-12-28）
 
 - P-02：実装済み。SQLite 29/29、PostgreSQL 34/34 PASS。
 - 提供コミット：6cbece4aa465d68de0f16420d75ce369297c0923。
-- TOP変更独立サービス：実装・検証済み。正式API接続は未完了。
+- P-06：TOP変更独立サービスのAPI接続・技術検証済み。SQLite合計202/202、PostgreSQL39/39 PASS。実装コミット：6bc8a94bc2a951108e136131075cd2e4085a66b4。PG③との結合・詳細調整予定。
 - P-01/P-03の公開情報取得：実装・独立検証済み。
 - P-04：実装・独立検証済み。
 - P-05：実装・独立検証済み。SQLite合計111/111、PostgreSQL31/31 PASS。提供コミット：94d7666b251c012ae35c111275de6388ca8d1f7f。
