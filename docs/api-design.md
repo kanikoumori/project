@@ -137,3 +137,69 @@ F-03は同じ基本項目＋`form_schema`（回答時fields/options）、`answer
 | 500 / 503 | INTERNAL_SERVER_ERROR / SERVICE_UNAVAILABLE | 編集を保持、再試行案内 |
 
 通信途絶は処理成功か不明なため無条件再送・成功表示をしない。各APIでPolicy・トランザクション・入力検証を行い、本番レスポンスにSQLやスタックトレースを出さない。API一覧・テストはPostgreSQL環境で統合確認する。
+
+
+## P2-06 画像API実装・技術検証補足（2026-12-29）
+
+| API | Method / URL | 成功 |
+|---|---|---|
+| I-01 | POST /sites/{site}/images | 201 JSON |
+| I-02 | GET /images/{image} | 200 Binary |
+| I-03 | GET /s/{site}/assets/{image} | 200 Binary |
+
+### I-01 画像登録
+
+- サイト所有者のみ実行可能。
+- multipart/form-dataのfile 1件のみ受け付ける。
+- 最大5MiB（5242880バイト）。空ファイルは禁止。
+- JPEG、PNG、GIF、WebPを許可する。
+- fileinfoおよび画像ヘッダー情報から実形式を検証する。
+- 完全な画像デコード検証は実装範囲外。
+- 画像本体はimagesテーブルに保存する。
+- ページrevisionは変更しない。
+- 画像削除APIは実装しない。
+
+成功レスポンス項目：
+id、site_id、filename、mime_type、file_size、url。
+
+urlは /images/{image} とする。
+
+### I-02 編集用画像取得
+
+- 対象サイト所有者のみ取得可能。
+- Content-Type、Content-Length、nosniff、no-storeを返す。
+- JSONに画像本体を含めない。
+
+### I-03 公開用画像取得
+
+- 認証不要。
+- 対象サイト所属かつ有効な公開snapshotから参照される画像のみ取得可能。
+- 別の公開ページから参照されている場合も取得可能。
+- 未公開、公開停止済み、下書きのみの参照、他サイト所属の画像は404。
+- 現在の編集データは参照しない。
+- 整数のdata.image_idを照合する。
+- Content-Type、Content-Length、nosniff、no-storeを返す。
+
+先行実装ではsnapshotの外側を {"blocks":[...]} とする暫定構造を使用する。
+正式なsnapshot構造との整合性はP2-09接続時に確認する。
+未対応の構造からの画像公開は行わない。
+
+### 実行環境条件
+
+- file_uploads = On
+- upload_max_filesize = 5M以上
+- post_max_size = 8M以上を推奨
+- PHP fileinfoおよび対応DB用PDO拡張が必要
+
+既存PHP設定はupload_max_filesize=2M。
+実HTTP検証では専用プロセスに5Mを指定した。
+通常環境および本番環境の設定変更は行っていない。
+
+### 技術検証結果
+
+- SQLite：32/32 PASS、135 assertions
+- PostgreSQL：32/32 PASS、135 assertions
+- 実HTTP：5MiB登録201、取得200、SHA256一致、5MiB+1byte拒否422
+- 拒否画像の未保存、ページrevision保全：PASS
+- 一時検証DB・バイナリ削除：PASS
+- フロントエンド実結合およびP2-09結合は後続工程。
