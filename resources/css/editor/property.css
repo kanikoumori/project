@@ -231,6 +231,81 @@
 
     border-radius: 12px;
 }
+/* PCの保存設定と、保存対象外のスマホ表示確認を混在させない。 */
+.container-device-mobile-preview {
+    display: none;
+}
+
+#editor-app:has(.canvas-wrapper[data-device-view="mobile"]) .container-device-desktop-settings {
+    display: none;
+}
+
+#editor-app:has(.canvas-wrapper[data-device-view="mobile"]) .container-device-mobile-preview {
+    display: block;
+}
+
+.property p.container-device-preview-note {
+    margin: 8px 0;
+    padding: 10px;
+    background: #fff7ed;
+    color: #9a3412;
+}
+
+#container-mobile-preview-reset {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#container-mobile-preview-reset:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* New button-link candidate review; the legacy URL editor remains separate. */
+.property .button-link-review {
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 16px;
+    min-width: 0;
+}
+
+.property .button-link-review fieldset {
+    min-width: 0;
+    margin: 8px 0;
+}
+
+.property .button-link-review [hidden] {
+    display: none;
+}
+
+.property .button-link-review p {
+    margin: 8px 0;
+    padding: 8px;
+    overflow-wrap: anywhere;
+}
+
+.property .button-link-review .button-link-review-notice {
+    background: #fff7ed;
+    color: #9a3412;
+}
+
+.property .button-link-review button {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #fff;
+    white-space: normal;
+}
+
+.property .button-link-review button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
 
 /* Session-only form definition controls, outside the serialized canvas. */
 .property .form-definition-review {

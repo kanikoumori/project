@@ -2,10 +2,17 @@ import { readEditableText } from '../serializers/readEditableText.js';
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
 import { mountFormDefinitionReview } from '../services/FormDefinitionReview.js';
 import { applyButtonSize, normalizeButtonSizeMode } from '../services/ButtonSize.js';
+import { mountButtonLinkReview } from '../services/ButtonLinkReview.js';
 import {
     prepareEditableLineBreak,
     restoreEditableText
 } from '../services/prepareEditableLineBreak.js';
+
+import {
+    bindContainerDevicePreview,
+    isContainerDeviceMode,
+    readContainerDesktopLayout
+} from '../services/ContainerDevicePreview.js';
 
 export class PropertyManager {
 
@@ -27,6 +34,8 @@ export class PropertyManager {
     }
 
     show(block) {
+        this.buttonLinkReview?.dispose();
+        this.buttonLinkReview = null;
         this.formDefinitionReview?.dispose();
         this.formDefinitionReview = null;
 
@@ -406,12 +415,13 @@ export class PropertyManager {
             this.elementPanel.innerHTML = `
                 <div class="accordion-title">ボタン設定</div>
 
-                <label>リンク先URL</label>
+                <label for="button-url">従来のリンク先URL（保存対象）</label>
                 <input
                     type="url"
                     id="button-url"
                     placeholder="https://example.com"
                 >
+                <div id="button-link-review" class="button-link-review"></div>
 
                 <label>背景色</label>
                 <input
@@ -515,6 +525,25 @@ export class PropertyManager {
             }
 
             this.bindButtonEvents(block);
+
+            const reviewHost = this.elementPanel.querySelector('#button-link-review');
+            const canvas = document.getElementById('canvas');
+            const isCurrent = () => !!canvas && document.getElementById('canvas') === canvas &&
+                block.isConnected && canvas.contains(block) && block.dataset.type === 'button' &&
+                block.classList.contains('selected') && !this.historyManager.isRestoring &&
+                this.elementPanel.contains(reviewHost);
+            if (reviewHost && isCurrent()) {
+                const review = mountButtonLinkReview(reviewHost, {
+                    readLegacyUrl: () => block.dataset.url,
+                    isCurrent,
+                });
+                this.buttonLinkReview = review;
+                // The existing change listener owns the legacy URL. Only the
+                // review candidate is reset here after that listener runs.
+                buttonUrlInput?.addEventListener('change', () => {
+                    if (this.buttonLinkReview === review && isCurrent()) review.reset();
+                });
+            }
 
             break;
 }
@@ -1008,22 +1037,33 @@ export class PropertyManager {
 // ↓↓↓bindEvents関数↓↓↓
     // 現行の direction / gap だけを扱い、保存形式は変更しない。
     showContainerSettings(block) {
-        const direction = block.dataset.direction === 'row' ? 'row' : 'column';
-        const rawGap = Number(block.dataset.gap);
-        const gap = Number.isFinite(rawGap) && rawGap >= 0 && rawGap <= 200
-            ? rawGap
-            : 16;
+        const { direction, gap } = readContainerDesktopLayout(block);
 
         this.elementPanel.innerHTML = `
             <div class="accordion-title">コンテナ設定</div>
-            <label for="container-direction">配置方向</label>
-            <select id="container-direction">
-                <option value="column" ${direction === 'column' ? 'selected' : ''}>縦</option>
-                <option value="row" ${direction === 'row' ? 'selected' : ''}>横</option>
-            </select>
-            <label for="container-gap">ブロック間隔（px）</label>
-            <input type="number" id="container-gap" min="0" max="200"
-                step="any" value="${gap}">
+            <div class="container-device-desktop-settings">
+                <label for="container-direction">配置方向</label>
+                <select id="container-direction">
+                    <option value="column" ${direction === 'column' ? 'selected' : ''}>縦</option>
+                    <option value="row" ${direction === 'row' ? 'selected' : ''}>横</option>
+                </select>
+                <label for="container-gap">ブロック間隔（px）</label>
+                <input type="number" id="container-gap" min="0" max="200"
+                    step="any" value="${gap}">
+            </div>
+            <div class="container-device-mobile-preview">
+                <p class="container-device-preview-note">スマホの表示確認のみ。保存・履歴・公開には反映されません。再読み込みや履歴による復元で解除されます。PC設定はPC表示で変更してください。</p>
+                <label for="container-mobile-preview-direction">スマホの配置方向</label>
+                <select id="container-mobile-preview-direction">
+                    <option value="">PC設定を継承</option>
+                    <option value="column">縦</option>
+                    <option value="row">横</option>
+                </select>
+                <label for="container-mobile-preview-gap">スマホの間隔（px）</label>
+                <input type="number" id="container-mobile-preview-gap" min="0" max="200"
+                    step="any" placeholder="空欄：PC設定を継承">
+                <button type="button" id="container-mobile-preview-reset">PC設定に戻す</button>
+            </div>
         `;
 
         const directionInput = this.elementPanel.querySelector('#container-direction');
@@ -1042,6 +1082,10 @@ export class PropertyManager {
             block.classList.contains('selected') &&
             this.elementPanel.contains(input) &&
             !this.historyManager.isRestoring;
+
+        bindContainerDevicePreview({ block, panel: this.elementPanel, canEdit });
+        const canEditDesktop = input =>
+            canEdit(input) && isContainerDeviceMode(block, 'desktop');
 
         const apply = (key, value, cssKey, cssValue, input, previous) => {
             const content = getContent();
@@ -1073,7 +1117,7 @@ export class PropertyManager {
         };
 
         directionInput.addEventListener('change', () => {
-            if (!canEdit(directionInput)) return;
+            if (!canEditDesktop(directionInput)) return;
             const previous = block.dataset.direction === 'row' ? 'row' : 'column';
             const value = directionInput.value;
 
@@ -1085,7 +1129,7 @@ export class PropertyManager {
         });
 
         gapInput.addEventListener('change', () => {
-            if (!canEdit(gapInput)) return;
+            if (!canEditDesktop(gapInput)) return;
             const raw = Number(block.dataset.gap);
             const previous = String(Number.isFinite(raw) && raw >= 0 && raw <= 200
                 ? raw : 16);
