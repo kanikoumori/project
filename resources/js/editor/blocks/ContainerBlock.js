@@ -1,6 +1,11 @@
 
+import { applyContainerPreviewLayout } from '../services/ContainerPreviewLayout.js';
+
 export class ContainerBlock {
-    static create(block = {}, { mode = 'editor' } = {}) {
+    static create(block = {}, { mode = 'editor', containerLayoutProfiles } = {}) {
+        if (containerLayoutProfiles !== undefined && mode !== 'preview') {
+            throw new TypeError('Container layout profiles are preview-only');
+        }
         const isEditor = mode === 'editor';
         const settings = block.settings || {};
 
@@ -33,8 +38,12 @@ export class ContainerBlock {
         content.className = 'container-content';
 
         content.style.display = 'flex';
-        content.style.flexDirection = direction;
-        content.style.gap = `${gap}px`;
+        if (mode === 'preview') {
+            applyContainerPreviewLayout(content, { direction, gap }, containerLayoutProfiles);
+        } else {
+            content.style.flexDirection = direction;
+            content.style.gap = `${gap}px`;
+        }
         content.style.width = '100%';
         content.style.minHeight = '64px';
         content.style.boxSizing = 'border-box';

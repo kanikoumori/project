@@ -10,14 +10,21 @@ export class BlockRenderer {
      * @param {Object} options 表示モード
      * @returns {HTMLElement|null}
      */
-    static create(block, { mode = 'preview' } = {}) {
+    static create(block, { mode = 'preview', containerLayoutProfiles } = {}) {
 
         if (!block || typeof block !== 'object') {
             return null;
         }
+        // Explicit fixture/future read-only caller boundary. The current
+        // preview loader does not supply profiles or reinterpret saved JSON.
+        if (containerLayoutProfiles !== undefined &&
+            (mode !== 'preview' || block.type !== 'container')) {
+            throw new TypeError('Layout profiles require a preview container');
+        }
+
         // コンテナブロックは専用クラスで描画する
         if (block.type === 'container') {
-            return ContainerBlock.create(block, { mode });
+            return ContainerBlock.create(block, { mode, containerLayoutProfiles });
         }
 
         const data = block.data || {};

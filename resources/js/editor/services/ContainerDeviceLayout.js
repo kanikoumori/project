@@ -4,6 +4,19 @@ const oneOf = (...values) => value => values.includes(value);
 const inRange = (min, max) => value =>
     typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 const sides = Object.freeze(['top', 'right', 'bottom', 'left']);
+const directionGapRules = Object.freeze({
+    direction: oneOf('row', 'column'),
+    gap: inRange(0, 200)
+});
+
+// Existing direction/gap rules without selecting a policy for padding or sizes.
+export function resolveContainerDirectionGapCSS(desktop, mobile, device) {
+    const style = resolveDeviceStyles(desktop, mobile, device, directionGapRules);
+    return {
+        direction: style.direction ?? null,
+        gap: Object.hasOwn(style, 'gap') ? style.gap + 'px' : null
+    };
+}
 
 /**
  * Trusted container rules for the editor layout candidate. Gap follows the
@@ -17,8 +30,7 @@ export function createContainerDeviceLayoutRules(minPadding, maxPadding) {
         throw new TypeError('A valid padding policy is required');
     }
     return Object.freeze({
-        direction: oneOf('row', 'column'),
-        gap: inRange(0, 200),
+        ...directionGapRules,
         padding: Object.freeze(Object.fromEntries(
             sides.map(side => [side, inRange(minPadding, maxPadding)])
         )),
