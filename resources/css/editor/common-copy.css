@@ -1,0 +1,80 @@
+.editor-common-copy-dialog {
+    margin: auto;
+    width: min(36rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    overflow: auto;
+    padding: 1.5rem;
+    border: 1px solid #dbe3ee;
+    border-radius: 16px;
+    background: #fff;
+    color: #1e293b;
+}
+
+.editor-common-copy-dialog::backdrop {
+    background: rgb(15 23 42 / 40%);
+}
+
+.editor-common-copy-dialog h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: .75rem;
+}
+
+.editor-common-copy-dialog h3 {
+    font-weight: 600;
+    margin-top: 1rem;
+}
+
+.editor-common-copy-dialog [hidden] {
+    display: none !important;
+}
+
+.editor-common-copy-dialog ul {
+    padding-left: 1.25rem;
+    list-style: disc;
+    overflow-wrap: anywhere;
+    margin: .5rem 0;
+}
+
+.editor-common-copy-dialog fieldset {
+    padding: .75rem;
+    margin: .75rem 0;
+    border: 1px solid #dbe3ee;
+    border-radius: 8px;
+    min-width: 0;
+}
+
+.editor-common-copy-dialog label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin: .35rem 0;
+}
+
+.editor-common-copy-dialog input[type="checkbox"] {
+    appearance: auto;
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
+.editor-common-copy-dialog button:disabled,
+.editor-common-copy-dialog select:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+.editor-common-copy-dialog [data-copy-retry] {
+    text-decoration: underline;
+}
+
+.editor-common-copy-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+
+#editor-common-copy-trigger[hidden] {
+    display: none !important;
+}

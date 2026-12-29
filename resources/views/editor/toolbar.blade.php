@@ -19,6 +19,11 @@
             設定
         </button>
 
+        <button id="editor-common-copy-trigger" type="button" class="toolbar-menu-item"
+                aria-haspopup="dialog" aria-controls="editor-common-copy-dialog" hidden>
+            共通要素コピー
+        </button>
+
     </div>
 
     @vite(['resources/js/editor/page-menu.js'])
