@@ -66,7 +66,48 @@ B-02：ページの全ブロックを置換する論理操作（既存IDを保�
 ```json
 {"schema_version":1,"revision":5,"blocks":[{"id":201,"clientKey":"a","parentClientKey":null,"sortOrder":0,"type":"container","data":{},"settings":{"schemaVersion":1,"role":"normal","desktop":{"direction":"row"},"mobile":{}}},{"clientKey":"b","parentClientKey":"a","sortOrder":0,"type":"heading","data":{"content":"Saiton","tag":"h2"},"settings":{"schemaVersion":1,"desktop":{"fontSize":28},"mobile":{"fontSize":20}}}]}
 ```
-成功：`{"success":true,"revision":6,"blockIds":[201,202]}`。ID配列順は入力と一致。clientKeyは一意、parentClientKeyはリクエスト内で解決、idも重複禁止。全200個以内、5コンテナ階層以内、同ページ、循環・不正親・role/順序・参照不整合・JSON型・各種上限を検証。画像・フォーム・リンク・スタイルの検証はblock-json-design参照。保存経路の一本化案：旧POST/DELETE /blocks、PUT /blocks/{block}、reorder、clear、旧DB履歴autosave等の呼出を確認・移行して廃止/停止。残す変更系にはrevision・全検証を適用。
+成功：`{"success":true,"revision":6,"blockIds":[201,202]}`。ID配列順は入力と一致。clientKeyは一意、parentClientKeyはリクエスト内で解決、idも重複禁止。全200個以内、5コンテナ階層以内、同ページ、循環・不正親・role/順序・参照不整合・JSON型・各種上限を検証。画像・フォーム・リンク・スタイルの検証はblock-json-design参照。保存経路の一本化はINT-107-D01に基づく追加実装として以下の範囲を対応済み。正式統合はM02管理下で行う。
+
+### INT-107-D01 追加対応
+
+B-01・B-02のURL、認証・認可、正常応答およびrevision競合時の契約を維持する。手動保存・自動保存ともにB-02を使用する。
+
+次の旧APIは停止する。
+
+| Method | Path | 停止後のHTTP status |
+|---|---|---:|
+| POST | /blocks | 404 |
+| PUT | /blocks/{block} | 404 |
+| DELETE | /blocks/{block} | 404 |
+| PUT | /pages/{page}/blocks/reorder | 404 |
+| DELETE | /pages/{page}/blocks | 405 |
+| POST | /pages/{page}/autosave | 404 |
+| POST | /histories/{history}/restore | 404 |
+
+GET /pages/{page}/histories は既存履歴の参照用として維持する。旧autosave停止に伴う既存履歴の削除は行わない。旧復元APIは停止状態を維持する。
+
+### B-02 入力検証の追加実装
+
+| 項目 | 実装済み検証 |
+|---|---|
+| リクエスト | JSON object、JSON本文のみを検証 |
+| schema_version | JSON整数、1のみ |
+| revision | JSON整数、0～9007199254740991 |
+| blocks | JSON array、最大200件、各要素はobject |
+| id | 指定時は正のJSON整数、最大9007199254740991 |
+| clientKey | 指定時は文字列、一意 |
+| parentClientKey | 指定時は文字列またはnull |
+| type | 空でない文字列、最大50文字 |
+| sortOrder | JSON整数、signed 32-bit範囲 |
+| data | JSON objectまたはarray |
+| settings | 指定時はJSON objectまたはarray |
+| コンテナ階層 | 最大5階層、ルートコンテナを第1階層とする |
+
+数値文字列、整数相当のJSON浮動小数点値、boolean等を整数として受理しない。JSON不正型・上限超過は422 VALIDATION_ERROR、未対応schema_versionは422 SCHEMA_VERSION_UNSUPPORTEDを返す。検証失敗時は保存データおよびrevisionを変更しない。
+
+sortOrderの非負・連番推奨という設計方針は維持する。現在のバックエンド実装はsigned 32-bit整数の互換範囲を受理する。data/settingsのobject・array形状保全とsettings省略時の既存値保持も維持するが、新規クライアントは設計書の正規化済みobject形式を使用する。
+
+型別許可リスト、role・順序等を含むP2-04固有の詳細制約は残工程として扱う。ページ更新系のrevision制御はP2-05実装との正式統合時に確認する。
 
 409例：`{"success":false,"code":"REVISION_CONFLICT","message":"別の操作でページが更新されています。","current_revision":6}`。一括処理では対象page_idも返す。JSは自動保存を停止し未保存内容を維持。revisionだけ最新にして上書き再送しない。手動・自動保存共通、編集後約3秒デバウンス。保存中の追加変更は次の保存に回し、公開・切替・プレビューは最新保存完了を待つ。
 
