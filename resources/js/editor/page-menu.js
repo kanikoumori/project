@@ -1,4 +1,4 @@
-// P1-05: ページ一覧の読取・表示のみ。保存、編集ページの切替、更新は別工程。
+// P1-05: ページ一覧・現在ページ設定の読取のみ。保存、切替、更新は別工程。
 const initialized = new WeakSet();
 
 function canonicalId(value) {
@@ -75,6 +75,54 @@ export async function fetchPageMenuPages(siteId, currentPageId, {
     return normalizePageMenuPages(await response.json(), site, current);
 }
 
+// P-03: 共通の所属・ID・公開情報判定を再利用し、slugは文字列としてのみ扱う。
+export function normalizePageMenuDetails(payload, siteId, currentPageId) {
+    const [page] = normalizePageMenuPages([payload], siteId, currentPageId);
+    if (typeof payload.slug !== 'string' || !payload.slug.trim()) {
+        throw new Error('Invalid page slug');
+    }
+    return { ...page, slug: payload.slug };
+}
+
+export async function fetchPageMenuDetails(siteId, currentPageId, {
+    fetchImpl = globalThis.fetch,
+    signal,
+} = {}) {
+    const site = canonicalId(siteId);
+    const current = canonicalId(currentPageId);
+    const response = await fetchImpl(`/pages/${current}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        signal,
+    });
+    if (!response.ok || response.status !== 200) {
+        throw new Error('Page detail request failed');
+    }
+    return normalizePageMenuDetails(await response.json(), site, current);
+}
+
+function renderPageDetails(root, fields, page) {
+    const doc = root.ownerDocument;
+    const fragment = doc.createDocumentFragment();
+    for (const [label, value] of [
+        ['ページ名', page.title],
+        ['スラッグ', page.slug],
+        ['トップページ', page.isHome ? 'はい' : 'いいえ'],
+        ['公開状態', page.publicationLabel],
+    ]) {
+        const term = doc.createElement('dt');
+        term.textContent = label;
+        const description = doc.createElement('dd');
+        description.textContent = value;
+        fragment.append(term);
+        fragment.append(description);
+    }
+    fields.replaceChildren(fragment);
+}
+
 function renderPages(root, list, pages) {
     const doc = root.ownerDocument;
     const fragment = doc.createDocumentFragment();
@@ -102,7 +150,10 @@ function renderPages(root, list, pages) {
     list.replaceChildren(fragment);
 }
 
-export function initializePageMenu(root, { fetchPages = fetchPageMenuPages } = {}) {
+export function initializePageMenu(root, {
+    fetchPages = fetchPageMenuPages,
+    fetchDetails = fetchPageMenuDetails,
+} = {}) {
     if (!root || initialized.has(root)) return false;
     const list = root.querySelector('[data-page-menu-list]');
     const status = root.querySelector('[data-page-menu-status]');
@@ -119,9 +170,68 @@ export function initializePageMenu(root, { fetchPages = fetchPageMenuPages } = {
         return false;
     }
 
+    const detailButton = root.querySelector('[data-page-menu-detail-button]');
+    const detailPanel = root.querySelector('[data-page-menu-detail-panel]');
+    const detailStatus = root.querySelector('[data-page-menu-detail-status]');
+    const detailFields = root.querySelector('[data-page-menu-detail-fields]');
+    const hasDetailControls = detailButton && detailPanel && detailStatus && detailFields;
+    let detailActive = null;
+
+    function resetDetails() {
+        detailActive?.abort();
+        detailActive = null;
+        if (!hasDetailControls) return;
+        detailButton.hidden = true;
+        detailButton.disabled = false;
+        detailButton.setAttribute('aria-expanded', 'false');
+        detailPanel.hidden = true;
+        detailFields.replaceChildren();
+        detailFields.hidden = true;
+        detailStatus.textContent = '';
+        detailPanel.setAttribute('aria-busy', 'false');
+    }
+
     let active = null;
+    let listReady = false;
+
+    async function showDetails() {
+        if (!hasDetailControls || !root.open || !listReady || detailActive ||
+            detailButton.hidden || detailButton.disabled) return;
+
+        const controller = new AbortController();
+        detailActive = controller;
+        detailButton.disabled = true;
+        detailButton.setAttribute('aria-expanded', 'true');
+        detailPanel.hidden = false;
+        detailFields.replaceChildren();
+        detailFields.hidden = true;
+        detailStatus.textContent = '設定を読み込み中…';
+        detailPanel.setAttribute('aria-busy', 'true');
+
+        try {
+            const page = await fetchDetails(site, current, { signal: controller.signal });
+            if (detailActive !== controller || !root.open || !listReady) return;
+            renderPageDetails(root, detailFields, page);
+            detailFields.hidden = false;
+            detailStatus.textContent = 'サーバーに保存されたページ設定（確認のみ）';
+        } catch {
+            if (detailActive !== controller || !root.open || !listReady || controller.signal.aborted) return;
+            detailFields.replaceChildren();
+            detailFields.hidden = true;
+            detailStatus.textContent = 'ページ設定を取得できませんでした。再度お試しください。';
+        } finally {
+            if (detailActive === controller) {
+                detailActive = null;
+                detailButton.disabled = false;
+                detailPanel.setAttribute('aria-busy', 'false');
+            }
+        }
+    }
+
     async function refresh() {
         if (!root.open) return;
+        listReady = false;
+        resetDetails();
         active?.abort();
         const controller = new AbortController();
         active = controller;
@@ -137,6 +247,8 @@ export function initializePageMenu(root, { fetchPages = fetchPageMenuPages } = {
             renderPages(root, list, pages);
             currentTitle.textContent = pages.find(page => page.isCurrent).title;
             list.hidden = false;
+            listReady = true;
+            if (hasDetailControls) detailButton.hidden = false;
             status.textContent = `${pages.length}ページ`;
         } catch {
             if (active !== controller || !root.open || controller.signal.aborted) return;
@@ -155,12 +267,18 @@ export function initializePageMenu(root, { fetchPages = fetchPageMenuPages } = {
         if (root.open) {
             void refresh();
         } else {
+            listReady = false;
+            resetDetails();
             active?.abort();
             active = null;
             list.setAttribute('aria-busy', 'false');
         }
     });
     retry.addEventListener('click', () => { void refresh(); });
+    if (hasDetailControls) {
+        resetDetails();
+        detailButton.addEventListener('click', () => { void showDetails(); });
+    }
     initialized.add(root);
     if (root.open) void refresh();
     return true;
