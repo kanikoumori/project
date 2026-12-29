@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Saiton 公開管理 UI確認</title>
+    <link rel="stylesheet" href="../../resources/css/dashboard/publication-management.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: system-ui, sans-serif; background: #f3f4f6; color: #111827; }
+        header { background: white; border-bottom: 1px solid #e5e7eb; padding: 16px max(24px, calc((100vw - 1180px)/2)); display: flex; align-items: center; gap: 18px; }
+        header strong { color: #2563eb; font-size: 24px; letter-spacing: -0.04em; }
+        header span { color: #64748b; font-size: 13px; }
+        main { max-width: 1180px; padding: 24px; margin: auto; }
+        h1 { margin: 0 0 20px; font-size: 28px; }
+        nav { display: flex; gap: 12px; border-bottom: 1px solid #cbd5e1; margin-bottom: 22px; }
+        nav span { padding: 10px 18px; color: #64748b; font-weight: 600; }
+        nav [aria-current] { color: #2563eb; border-bottom: 3px solid #2563eb; }
+    </style>
+</head>
+<body>
+<header><strong>Saiton</strong><span>公開管理UI・独立検証</span></header>
+<main>
+    <h1>ページ管理</h1>
+    <nav aria-label="画面構成"><span>ページ管理</span><span aria-current="page">公開管理</span></nav>
+    <section id="publication-preview" aria-label="公開管理"></section>
+</main>
+<script type="module">
+import { mountPublicationManagement } from '../../resources/js/dashboard/publication-management.js';
+const siteId = 123;
+const snapshot = {
+    site_id: siteId, page_count: 4, published_page_count: 2,
+    root_url: '/s/123', root_available: true,
+    pages: [
+        {page_id: 101, title: 'トップページ', is_home: true, revision: 4, status: 'published', source_revision: 4, has_unpublished_changes: false, public_url: '/s/123/home'},
+        {page_id: 102, title: '会社概要', is_home: false, revision: 3, status: 'published', source_revision: 2, has_unpublished_changes: true, public_url: '/s/123/about'},
+        {page_id: 103, title: 'お問い合わせ', is_home: false, revision: 0, status: 'never_published', source_revision: null, has_unpublished_changes: false, public_url: null},
+        {page_id: 104, title: '採用情報', is_home: false, revision: 2, status: 'unpublished', source_revision: 2, has_unpublished_changes: false, public_url: null},
+    ],
+};
+mountPublicationManagement(document.getElementById('publication-preview'), {
+    snapshot, siteId, origin: 'https://saiton.example.test', sample: true,
+});
+</script>
+</body>
+</html>
