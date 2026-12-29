@@ -105,28 +105,35 @@ class BlockDataPreservationTest extends TestCase
         );
     }
 
-    public function test_single_save_preserves_block_data(): void
+    public function test_retired_single_save_cannot_change_block_data(): void
     {
         [$owner, $page] = $this->createOwnedPage();
 
         $items = $this->preservationItems();
 
-        $this->actingAs($owner)
-            ->postJson('/blocks', [
-                'page_id' => $page->id,
-                'type' => 'list',
-                'data' => ['items' => $items],
-                'sort_order' => 0,
+        $response = $this->actingAs($owner)
+            ->postJson("/pages/{$page->id}/blocks/bulk", [
+                'schema_version' => 1,
+                'revision' => $page->fresh()->revision,
+                'blocks' => [$this->listBlock($items)],
             ])
-            ->assertCreated();
+            ->assertOk();
+
+        $beforeRevision = $page->fresh()->revision;
+
+        $this->postJson('/blocks', [
+            'page_id' => $page->id,
+            'type' => 'list',
+            'data' => ['items' => ['unexpected']],
+            'sort_order' => 0,
+        ])->assertNotFound();
 
         $this->assertSame(1, $page->blocks()->count());
-
-        $block = $page->blocks()->firstOrFail();
+        $this->assertSame($beforeRevision, $page->fresh()->revision);
 
         $this->assertSavedData(
             $page,
-            $block->id,
+            $response->json('blockIds.0'),
             ['items' => $items]
         );
     }

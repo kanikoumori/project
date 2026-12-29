@@ -34,6 +34,11 @@ class Page extends Model
         return $this->hasMany(Block::class);
     }
 
+    public function histories()
+    {
+        return $this->hasMany(PageHistory::class);
+    }
+
     public function publication()
     {
         return $this->hasOne(PagePublication::class);

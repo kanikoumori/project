@@ -82,29 +82,21 @@ Route::middleware('auth')->group(function () {
     Route::get('/preview/{page}', [PreviewController::class, 'show'])
         ->name('preview.show');
 
-    Route::delete('/pages/{page}/blocks', [BlockController::class, 'clear']);
-
-    // Blocks
+    // B-01 / B-02: revision-aware block API
     Route::get('/pages/{page}/blocks', [BlockController::class, 'index'])
         ->name('blocks.index');
-    Route::post('/blocks', [BlockController::class, 'store'])->name('blocks.store');
+
     Route::post(
         '/pages/{page}/blocks/bulk',
         [BlockController::class, 'bulkSave']
     );
-    Route::put('/blocks/{block}', [BlockController::class, 'update'])->name('blocks.update');
-    Route::delete('/blocks/{block}', [BlockController::class, 'destroy'])->name('blocks.destroy');
 
+    // INT-107-D01: legacy block mutation and DB autosave routes retired.
+    // Existing history records remain readable.
+    Route::get('/pages/{page}/histories', [PageHistoryController::class, 'index'])
+        ->name('pages.histories');
 
-    // reorder
-    Route::put('/pages/{page}/blocks/reorder', [BlockController::class, 'reorder'])->name('blocks.reorder');
-
-    Route::post('/pages/{page}/autosave', [PageHistoryController::class, 'autosave'])->name('pages.autosave');
-
-    Route::get('/pages/{page}/histories', [PageHistoryController::class, 'index'])->name('pages.histories');
-
-    // DB履歴復元APIはコンテナの親子関係・設定の復元に未対応のため無効化
-    // Route::post('/histories/{history}/restore', [PageHistoryController::class, 'restore'])->name('histories.restore');
+    // Legacy history restoration remains disabled.
 
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])
