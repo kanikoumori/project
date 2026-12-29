@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Saiton フォーム回答管理 UI確認</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="../../resources/css/dashboard/form-submissions.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f3f4f6; color: #111827; font-family: system-ui, sans-serif; }
+        header { background: white; border-bottom: 1px solid #e5e7eb; padding: 16px max(24px, calc((100vw - 1180px)/2)); display: flex; align-items: center; gap: 18px; }
+        header strong { color: #2563eb; font-size: 24px; letter-spacing: -0.04em; }
+        header span { color: #64748b; font-size: 13px; }
+        main { max-width: 1180px; margin: auto; padding: 26px 24px; }
+    </style>
+</head>
+<body>
+<header><strong>Saiton</strong><span>フォーム回答管理UI・独立検証</span></header>
+<main><section id="form-preview" aria-label="フォーム回答管理"></section></main>
+<script type="module">
+import { mountFormSubmissions } from '../../resources/js/dashboard/form-submissions.js';
+const siteId = 123;
+const rows = [
+    [808, 103, 'お問い合わせ', 'form-contact', 'お問い合わせ', '2026-12-29T03:45:00Z'],
+    [807, 104, '採用情報', 'form-careers', '採用応募', '2026-12-29T02:10:00Z'],
+    [806, 102, '会社概要', 'form-brochure', '資料請求', '2026-12-28T08:33:00Z'],
+    [805, null, '旧イベントページ', 'form-event', 'イベント申込', '2026-12-28T05:20:00Z'],
+    [804, 103, 'お問い合わせ', 'form-contact', 'お問い合わせ', '2026-12-27T04:45:00Z'],
+    [803, 104, '採用情報', 'form-careers', '採用応募', '2026-12-27T02:10:00Z'],
+    [802, 103, 'お問い合わせ', 'form-contact', 'お問い合わせ', '2026-12-26T09:00:00Z'],
+    [801, null, '旧イベントページ', 'form-event', 'イベント申込', '2026-12-25T02:00:00Z'],
+].map(([id, page_id, page_title, form_key, form_name, submitted_at]) => ({
+    id, site_id: siteId, page_id, page_title, form_key, form_name, submitted_at,
+}));
+
+// Historical definitions and answers are synthetic and kept separate from the list.
+// The first detail exercises all eight field types, including zero and leading zeroes.
+const makeDetail = row => {
+    if (row.form_key === 'form-contact') return {
+        ...row,
+        form_schema: { fields: [
+            {id:'name',type:'text',label:'お名前',required:true},
+            {id:'mail',type:'email',label:'メールアドレス',required:true},
+            {id:'phone',type:'tel',label:'電話番号',required:false},
+            {id:'kind',type:'radio',label:'お問い合わせ種別',required:true,options:[{id:'k1',label:'製品について'},{id:'k2',label:'その他'}]},
+            {id:'topics',type:'checkbox',label:'関心のある項目',required:false,options:[{id:'a',label:'導入相談'},{id:'b',label:'見積もり'},{id:'c',label:'サポート'}]},
+            {id:'method',type:'select',label:'希望連絡方法',required:false,options:[{id:'m1',label:'メール'},{id:'m2',label:'電話'}]},
+            {id:'count',type:'number',label:'希望個数',required:false},
+            {id:'message',type:'textarea',label:'お問い合わせ内容',required:true},
+        ]},
+        answers: {name:'サンプル回答者',mail:'sample@example.test',phone:'00012345678',kind:'k1',topics:['b','a'],method:'m1',count:0,message:'これは検証用の回答です。\n詳細画面で改行・長文・選択肢ラベルが正しく表示されるか確認します。'},
+    };
+    return {
+        ...row,
+        form_schema: {fields:[
+            {id:'name',type:'text',label:'お名前（回答時）',required:true},
+            {id:'message',type:'textarea',label:'内容（回答時）',required:false},
+            {id:'optional',type:'text',label:'備考',required:false},
+        ]},
+        answers: {name:'サンプル回答者 ' + row.id,message:'過去のフォーム定義を用いた表示確認です。'},
+    };
+};
+const loadList = async ({page, perPage, pageId, formKey}) => {
+    const filtered = rows.filter(row =>
+        (pageId === null || row.page_id === pageId) && (formKey === null || row.form_key === formKey));
+    return {data: filtered.slice((page - 1) * perPage, page * perPage),
+        current_page: page, per_page: perPage, total: filtered.length, last_page: Math.max(1, Math.ceil(filtered.length / perPage))};
+};
+const loadDetail = async id => {
+    const row = rows.find(item => item.id === id);
+    if (!row) throw new Error('missing sample');
+    return makeDetail(row);
+};
+mountFormSubmissions(document.getElementById('form-preview'), {
+    siteId, siteName: '検証用サンプルサイト', perPage: 5, sample: true, loadList, loadDetail,
+    pageOptions: [{value:102,label:'会社概要'},{value:103,label:'お問い合わせ'},{value:104,label:'採用情報'}],
+    formOptions: [{value:'form-contact',label:'お問い合わせ'},{value:'form-careers',label:'採用応募'},{value:'form-brochure',label:'資料請求'},{value:'form-event',label:'イベント申込（過去のフォーム）'}],
+});
+</script>
+</body>
+</html>
