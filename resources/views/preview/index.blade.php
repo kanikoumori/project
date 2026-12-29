@@ -30,6 +30,7 @@
         <a href="{{ route('editor.show', $page) }}">
             編集画面に戻る
         </a>
+        <p class="preview-notice">保存済みの内容を表示しています。入力は確認用で、回答は送信されません。</p>
     </header>
 
     <main class="preview-container">

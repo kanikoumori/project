@@ -121,6 +121,21 @@ body:has(> .preview-header #preview-device-mobile:checked) > .preview-container 
     margin-inline: auto;
 }
 
+/* The same radio that controls the width selects the validated layout.
+ * The inner content owns the values, including zero gap, per container.
+ * No change to legacy block data or editor CSS. */
+body:has(> .preview-header #preview-device-mobile:checked) > .preview-container > #preview-canvas .container-content[data-preview-device-layout="true"] {
+    --saiton-preview-direction: var(--saiton-preview-mobile-direction);
+    --saiton-preview-gap: var(--saiton-preview-mobile-gap);
+}
+
+.preview-notice {
+    flex-basis: 100%;
+    margin: 0;
+    color: #4b5563;
+    font-size: 13px;
+}
+
 /* 各ブロック */
 .preview-block {
     width: 100%;
@@ -131,6 +146,11 @@ body:has(> .preview-header #preview-device-mobile:checked) > .preview-container 
     border-radius: 12px;
     padding: 16px;
     margin-bottom: 0;
+}
+
+/* コンテナ内の長いテキストを領域内で折り返す。 */
+#preview-canvas .container-content .preview-block[data-type="text"] > .editor-text {
+    overflow-wrap: anywhere;
 }
 
 /* スマートフォン */
