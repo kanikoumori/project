@@ -1,6 +1,7 @@
 import { readEditableText } from '../serializers/readEditableText.js';
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
 import { applyButtonSize, normalizeButtonSizeMode } from '../services/ButtonSize.js';
+import { mountButtonLinkReview } from '../services/ButtonLinkReview.js';
 import {
     prepareEditableLineBreak,
     restoreEditableText
@@ -26,6 +27,8 @@ export class PropertyManager {
     }
 
     show(block) {
+        this.buttonLinkReview?.dispose();
+        this.buttonLinkReview = null;
 
         const settings = document.getElementById('block-settings');
 
@@ -403,12 +406,13 @@ export class PropertyManager {
             this.elementPanel.innerHTML = `
                 <div class="accordion-title">ボタン設定</div>
 
-                <label>リンク先URL</label>
+                <label for="button-url">従来のリンク先URL（保存対象）</label>
                 <input
                     type="url"
                     id="button-url"
                     placeholder="https://example.com"
                 >
+                <div id="button-link-review" class="button-link-review"></div>
 
                 <label>背景色</label>
                 <input
@@ -512,6 +516,25 @@ export class PropertyManager {
             }
 
             this.bindButtonEvents(block);
+
+            const reviewHost = this.elementPanel.querySelector('#button-link-review');
+            const canvas = document.getElementById('canvas');
+            const isCurrent = () => !!canvas && document.getElementById('canvas') === canvas &&
+                block.isConnected && canvas.contains(block) && block.dataset.type === 'button' &&
+                block.classList.contains('selected') && !this.historyManager.isRestoring &&
+                this.elementPanel.contains(reviewHost);
+            if (reviewHost && isCurrent()) {
+                const review = mountButtonLinkReview(reviewHost, {
+                    readLegacyUrl: () => block.dataset.url,
+                    isCurrent,
+                });
+                this.buttonLinkReview = review;
+                // The existing change listener owns the legacy URL. Only the
+                // review candidate is reset here after that listener runs.
+                buttonUrlInput?.addEventListener('change', () => {
+                    if (this.buttonLinkReview === review && isCurrent()) review.reset();
+                });
+            }
 
             break;
 }

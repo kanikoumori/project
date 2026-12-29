@@ -231,3 +231,45 @@
 
     border-radius: 12px;
 }
+/* New button-link candidate review; the legacy URL editor remains separate. */
+.property .button-link-review {
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 16px;
+    min-width: 0;
+}
+
+.property .button-link-review fieldset {
+    min-width: 0;
+    margin: 8px 0;
+}
+
+.property .button-link-review [hidden] {
+    display: none;
+}
+
+.property .button-link-review p {
+    margin: 8px 0;
+    padding: 8px;
+    overflow-wrap: anywhere;
+}
+
+.property .button-link-review .button-link-review-notice {
+    background: #fff7ed;
+    color: #9a3412;
+}
+
+.property .button-link-review button {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #fff;
+    white-space: normal;
+}
+
+.property .button-link-review button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
