@@ -148,6 +148,11 @@ body:has(> .preview-header #preview-device-mobile:checked) > .preview-container 
     margin-bottom: 0;
 }
 
+/* コンテナ内の長いテキストを領域内で折り返す。 */
+#preview-canvas .container-content .preview-block[data-type="text"] > .editor-text {
+    overflow-wrap: anywhere;
+}
+
 /* スマートフォン */
 @media (max-width: 600px) {
     .preview-header {
