@@ -18,6 +18,7 @@
         <div class="editor">
 
             @include('editor.toolbar')
+            @include('editor.common-copy')
 
             <div class="editor-body">
 
