@@ -1,5 +1,6 @@
 import { readEditableText } from '../serializers/readEditableText.js';
 import { EmbedBlock } from '../blocks/EmbedBlock.js';
+import { mountFormDefinitionReview } from '../services/FormDefinitionReview.js';
 import { applyButtonSize, normalizeButtonSizeMode } from '../services/ButtonSize.js';
 import { mountButtonLinkReview } from '../services/ButtonLinkReview.js';
 import {
@@ -35,6 +36,8 @@ export class PropertyManager {
     show(block) {
         this.buttonLinkReview?.dispose();
         this.buttonLinkReview = null;
+        this.formDefinitionReview?.dispose();
+        this.formDefinitionReview = null;
 
         const settings = document.getElementById('block-settings');
 
@@ -734,7 +737,7 @@ export class PropertyManager {
 
                 break;
             }
-            case 'form':
+            case 'form': {
 
             this.elementPanel.innerHTML = `
                 <div class="accordion-title">入力欄設定</div>
@@ -789,7 +792,15 @@ export class PropertyManager {
 
             this.bindFormEvents(block);
 
+            const review = document.createElement('section');
+            review.id = 'form-definition-review';
+            this.elementPanel.append(review);
+            this.formDefinitionReview = mountFormDefinitionReview(
+                review, block, document.getElementById('canvas')
+            );
+
             break;
+            }
     case 'table': {
         const rows = Math.min(20, Math.max(1,
             Number(block.dataset.tableRows) || 3

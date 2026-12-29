@@ -306,3 +306,92 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* Session-only form definition controls, outside the serialized canvas. */
+.property .form-definition-review {
+    margin-top: 16px;
+    border-top: 1px solid #e5e7eb;
+    padding-top: 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.property .form-definition-review-notice {
+    padding: 10px;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: 13px;
+}
+
+.property .form-definition-review fieldset {
+    min-width: 0;
+    margin: 12px 0;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+}
+
+.property .form-definition-review legend {
+    font-size: 13px;
+    font-weight: 600;
+    max-width: 100%;
+}
+
+.property .form-definition-review textarea,
+.property .form-definition-review select,
+.property .form-definition-review input {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.property .form-definition-review textarea {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    resize: vertical;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+}
+
+.property .form-definition-review input[type="checkbox"],
+.property .form-definition-review input[type="radio"] {
+    /* Keep native controls visible despite the global forms reset. */
+    appearance: auto;
+    width: 16px;
+    min-width: 16px;
+    height: 16px;
+    margin: 0 6px;
+    padding: 0;
+    border: revert;
+    border-radius: revert;
+    background: revert;
+    vertical-align: middle;
+    accent-color: #5B9DFF;
+}
+
+.property .form-definition-review input[type="checkbox"]:focus-visible,
+.property .form-definition-review input[type="radio"]:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.property .form-definition-review button {
+    max-width: 100%;
+    margin: 4px 0;
+    padding: 7px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    white-space: normal;
+    background: white;
+}
+.property .form-definition-review button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.property .form-definition-review [hidden] {
+    display: none !important;
+}
