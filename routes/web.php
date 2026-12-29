@@ -17,6 +17,11 @@ Route::get('/', function () {
         : redirect()->route('login');
 });
 
+// I-03: Published image access
+Route::get('/s/{site}/assets/{image}', [\App\Http\Controllers\PublicImageController::class, 'show'])
+    ->whereNumber('site')->whereNumber('image')
+    ->name('images.public');
+
 Route::middleware('auth')->group(function () {
 
     // Dashboard
@@ -58,6 +63,13 @@ Route::middleware('auth')->group(function () {
 
     Route::delete('/sites/{site}', [SiteController::class, 'destroy'])
         ->name('sites.destroy');
+
+    // Images: I-01 / I-02
+    Route::post('/sites/{site}/images', [\App\Http\Controllers\ImageController::class, 'store'])
+        ->whereNumber('site')->name('images.store');
+
+    Route::get('/images/{image}', [\App\Http\Controllers\ImageController::class, 'show'])
+        ->whereNumber('image')->name('images.show');
 
     // Pages
     Route::get('/sites/{site}/pages', [PageController::class, 'index'])
