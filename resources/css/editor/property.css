@@ -231,3 +231,35 @@
 
     border-radius: 12px;
 }
+/* PCの保存設定と、保存対象外のスマホ表示確認を混在させない。 */
+.container-device-mobile-preview {
+    display: none;
+}
+
+#editor-app:has(.canvas-wrapper[data-device-view="mobile"]) .container-device-desktop-settings {
+    display: none;
+}
+
+#editor-app:has(.canvas-wrapper[data-device-view="mobile"]) .container-device-mobile-preview {
+    display: block;
+}
+
+.property p.container-device-preview-note {
+    margin: 8px 0;
+    padding: 10px;
+    background: #fff7ed;
+    color: #9a3412;
+}
+
+#container-mobile-preview-reset {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#container-mobile-preview-reset:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

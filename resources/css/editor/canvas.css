@@ -97,3 +97,12 @@
     left: 0;
     width: max-content;
 }
+
+/* 表示確認専用。従来のインライン設定は保持し、PCでは適用しない。 */
+.canvas-wrapper[data-device-view="mobile"] > #canvas .container-content[data-saiton-mobile-preview-direction] {
+    flex-direction: var(--saiton-mobile-preview-direction) !important;
+}
+
+.canvas-wrapper[data-device-view="mobile"] > #canvas .container-content[data-saiton-mobile-preview-gap] {
+    gap: var(--saiton-mobile-preview-gap) !important;
+}
